@@ -12,14 +12,40 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.QueryController = exports.QueryDto = void 0;
+exports.QueryController = exports.QueryDto = exports.ChatMessageDto = void 0;
 const common_1 = require("@nestjs/common");
+const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
 const query_service_1 = require("./query.service");
+class ChatMessageDto {
+    role;
+    content;
+    citations;
+}
+exports.ChatMessageDto = ChatMessageDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(1),
+    (0, class_validator_1.MaxLength)(32),
+    __metadata("design:type", String)
+], ChatMessageDto.prototype, "role", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(1),
+    (0, class_validator_1.MaxLength)(50_000),
+    __metadata("design:type", String)
+], ChatMessageDto.prototype, "content", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.IsString)({ each: true }),
+    __metadata("design:type", Array)
+], ChatMessageDto.prototype, "citations", void 0);
 class QueryDto {
     query;
     chapter;
     session_id;
+    messages;
 }
 exports.QueryDto = QueryDto;
 __decorate([
@@ -40,6 +66,13 @@ __decorate([
     (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", Object)
 ], QueryDto.prototype, "session_id", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => ChatMessageDto),
+    __metadata("design:type", Object)
+], QueryDto.prototype, "messages", void 0);
 let QueryController = class QueryController {
     queryService;
     constructor(queryService) {
@@ -47,6 +80,9 @@ let QueryController = class QueryController {
     }
     query(request) {
         return this.queryService.forward(request);
+    }
+    getSession(sessionId) {
+        return this.queryService.getSession(sessionId);
     }
     clearSession(sessionId) {
         return this.queryService.clearSession(sessionId);
@@ -61,6 +97,14 @@ __decorate([
     __metadata("design:paramtypes", [QueryDto]),
     __metadata("design:returntype", void 0)
 ], QueryController.prototype, "query", null);
+__decorate([
+    (0, common_1.Get)("session/:sessionId"),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Param)("sessionId")),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], QueryController.prototype, "getSession", null);
 __decorate([
     (0, common_1.Delete)("session/:sessionId"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
