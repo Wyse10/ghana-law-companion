@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -65,19 +66,31 @@ export class QueryController {
 
   @Post("query")
   @HttpCode(HttpStatus.OK)
-  query(@Body() request: QueryDto) {
-    return this.queryService.forward(request);
+  query(@Body() request: QueryDto, @Headers("cookie") cookie?: string) {
+    return this.queryService.forward(request, cookie);
+  }
+
+  @Get("conversations")
+  @HttpCode(HttpStatus.OK)
+  listConversations(@Headers("cookie") cookie?: string) {
+    return this.queryService.listConversations(cookie);
   }
 
   @Get("session/:sessionId")
   @HttpCode(HttpStatus.OK)
-  getSession(@Param("sessionId") sessionId: string) {
-    return this.queryService.getSession(sessionId);
+  getSession(
+    @Param("sessionId") sessionId: string,
+    @Headers("cookie") cookie?: string,
+  ) {
+    return this.queryService.getSession(sessionId, cookie);
   }
 
   @Delete("session/:sessionId")
   @HttpCode(HttpStatus.OK)
-  clearSession(@Param("sessionId") sessionId: string) {
-    return this.queryService.clearSession(sessionId);
+  clearSession(
+    @Param("sessionId") sessionId: string,
+    @Headers("cookie") cookie?: string,
+  ) {
+    return this.queryService.clearSession(sessionId, cookie);
   }
 }
