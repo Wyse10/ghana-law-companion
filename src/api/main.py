@@ -228,12 +228,7 @@ def get_conversation_history(
     """Retrieve the multi-turn conversation history for a session."""
     memory = _get_memory()
     messages = memory.get_history(session_id)
-    return ConversationHistoryResponse(
-        session_id=session_id,
-        messages=messages,
-        summary=memory.get_summary(session_id),
-        turn_count=memory.get_turn_count(session_id),
-    )
+    return ConversationHistoryResponse(session_id=session_id, messages=messages)
 
 
 @app.delete(

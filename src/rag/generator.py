@@ -73,7 +73,6 @@ def build_rag_prompt(
     query: str,
     contexts: list[dict[str, Any]],
     history: list[dict[str, Any]] | None = None,
-    summary: str = "",
 ) -> str:
     request = QueryRequest(query=query)
     validated_contexts = [RetrievedContext.model_validate(context) for context in contexts]
@@ -85,13 +84,6 @@ def build_rag_prompt(
     )
 
     history_str = ""
-    if summary:
-        history_str += (
-            "\nConversation Summary (for reference resolution only; "
-            "not legal evidence):\n"
-            + summary
-            + "\n"
-        )
     if history:
         history_lines = []
         for msg in history[-6:]:  # last 3 turns
@@ -99,7 +91,7 @@ def build_rag_prompt(
             content = msg.get("content", "").strip()
             history_lines.append(f"{role}: {content}")
         if history_lines:
-            history_str += "\nConversation History:\n" + "\n".join(history_lines) + "\n"
+            history_str = "\nConversation History:\n" + "\n".join(history_lines) + "\n"
 
     return f"""You are "Ghana Law Companion", an expert legal assistant specializing in the 1992 Constitution of the Republic of Ghana.
 
@@ -152,25 +144,12 @@ def trim_contexts_to_budget(
     return trimmed
 
 
-def _collect_text_references(
-    text: str,
-    supported_articles: set[str],
-    supported_chapters: set[str],
-) -> None:
-    """Extract constitutional article and chapter numbers referenced in text."""
-    for art_match in re.findall(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", text.lower()):
-        supported_articles.add(art_match)
-    for ch_match in re.findall(r"\bchapter\s+(\d+[a-z]?)\b", text.lower()):
-        supported_chapters.add(ch_match)
-
-
 def validate_answer_citations(
     answer: LegalAnswer,
     contexts: list[dict[str, Any]],
     history: list[dict[str, Any]] | None = None,
-    summary: str = "",
 ) -> LegalAnswer:
-    """Reject model citations that cannot be supported by retrieved context or conversation memory."""
+    """Reject model citations that cannot be supported by retrieved context or conversation history."""
     validated_contexts = [
         RetrievedContext.model_validate(context) for context in contexts
     ]
@@ -188,16 +167,20 @@ def validate_answer_citations(
         if context.chapter_number
     }
 
-    # Allow citations previously established in conversation buffer or summary
-    if summary:
-        _collect_text_references(summary, supported_articles, supported_chapters)
+    # If conversation history exists, also allow citations previously established in history
     if history:
         for msg in history:
             for cit in msg.get("citations", []):
-                _collect_text_references(cit, supported_articles, supported_chapters)
-            _collect_text_references(
-                msg.get("content", ""), supported_articles, supported_chapters
-            )
+                cit_art = re.search(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", cit.lower())
+                if cit_art:
+                    supported_articles.add(cit_art.group(1))
+                cit_ch = re.search(r"\bchapter\s+(\d+[a-z]?)\b", cit.lower())
+                if cit_ch:
+                    supported_chapters.add(cit_ch.group(1))
+            for art_match in re.findall(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", msg.get("content", "").lower()):
+                supported_articles.add(art_match)
+            for ch_match in re.findall(r"\bchapter\s+(\d+[a-z]?)\b", msg.get("content", "").lower()):
+                supported_chapters.add(ch_match)
 
     unsupported = []
     for citation in answer.citations:
@@ -255,7 +238,6 @@ def generate_legal_answer_structured(
     contexts: list[dict[str, Any]],
     model_name: str = GROQ_MODEL,
     history: list[dict[str, Any]] | None = None,
-    summary: str = "",
 ) -> LegalAnswer:
     """Generate and validate the complete structured legal answer."""
     request = QueryRequest(query=query)
@@ -286,7 +268,6 @@ def generate_legal_answer_structured(
                 request.query,
                 [context.model_dump(mode="json") for context in validated_contexts],
                 history=history,
-                summary=summary,
             ),
         },
     ]
@@ -306,7 +287,6 @@ def generate_legal_answer_structured(
                 parsed,
                 [context.model_dump(mode="json") for context in validated_contexts],
                 history=history,
-                summary=summary,
             )
         except (OpenAIError, RuntimeError, ValueError) as error:
             last_error = error

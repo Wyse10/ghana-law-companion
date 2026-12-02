@@ -32,7 +32,6 @@ class RAGService:
 
         history_dicts = self.memory.get_history_dicts(session_id)
         session_messages = self.memory.get_history(session_id)
-        conversation_summary = self.memory.get_summary(session_id)
 
         # 2. History-Aware Retrieval for multi-turn sessions
         retrieval_started = perf_counter()
@@ -40,10 +39,9 @@ class RAGService:
             query=request.query,
             vector_store=self.vector_store,
             history=session_messages,
-            summary=conversation_summary,
             top_k=request.top_k,
             chapter_filter=request.chapter,
-            max_tokens=1200,
+            max_tokens=50,
             strategy="last",
         )
 
@@ -56,7 +54,6 @@ class RAGService:
             query=request.query,
             contexts=contexts,
             history=history_dicts,
-            summary=conversation_summary,
         )
         generation_ms = (perf_counter() - generation_started) * 1000
 
@@ -83,8 +80,6 @@ class RAGService:
             answer=answer,
             sources=sources,
             history=updated_history,
-            summary=self.memory.get_summary(session_id),
-            turn_count=self.memory.get_turn_count(session_id),
             timing=QueryTiming(
                 retrieval_ms=round(retrieval_ms, 2),
                 generation_ms=round(generation_ms, 2),

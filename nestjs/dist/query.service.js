@@ -30,9 +30,8 @@ let QueryService = class QueryService {
                     query: request.query.trim(),
                     chapter: request.chapter || null,
                     session_id: request.session_id || null,
-                    ...(request.messages ? { messages: request.messages } : {}),
                 }),
-                signal: AbortSignal.timeout(120_000),
+                signal: AbortSignal.timeout(65_000),
             });
             const payload = await response.json();
             if (!response.ok) {
@@ -43,28 +42,6 @@ let QueryService = class QueryService {
         catch (error) {
             if (error instanceof common_1.BadGatewayException ||
                 error instanceof common_1.BadRequestException) {
-                throw error;
-            }
-            throw new common_1.ServiceUnavailableException("FastAPI is unavailable.", error instanceof Error ? error.message : undefined);
-        }
-    }
-    async getSession(sessionId) {
-        try {
-            const response = await fetch(`${this.fastApiUrl}/api/v1/conversations/${encodeURIComponent(sessionId)}`, {
-                method: "GET",
-                headers: {
-                    "X-API-Key": this.apiKey,
-                },
-                signal: AbortSignal.timeout(15_000),
-            });
-            const payload = await response.json();
-            if (!response.ok) {
-                throw new common_1.BadGatewayException(payload);
-            }
-            return payload;
-        }
-        catch (error) {
-            if (error instanceof common_1.BadGatewayException) {
                 throw error;
             }
             throw new common_1.ServiceUnavailableException("FastAPI is unavailable.", error instanceof Error ? error.message : undefined);
