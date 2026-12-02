@@ -70,6 +70,23 @@ class TestHistoryAwareRetriever(unittest.TestCase):
         reformulated = reformulate_question_history_aware(query=raw_query, history=[])
         self.assertEqual(reformulated, raw_query)
 
+    def test_reformulate_includes_summary_for_follow_up_context(self) -> None:
+        mock_client = MagicMock()
+        mock_choice = MagicMock()
+        mock_choice.message.content = "What does Article 8 provide?"
+        mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[mock_choice]
+        )
+
+        reformulate_question_history_aware(
+            query="What does it provide?",
+            summary="Earlier conversation:\nAssistant: Article 8 concerns citizenship.",
+            client=mock_client,
+        )
+
+        messages_sent = mock_client.chat.completions.create.call_args[1]["messages"]
+        self.assertIn("Conversation summary for reference resolution only", messages_sent[1]["content"])
+
     def test_reformulate_with_mock_llm_reformulation(self) -> None:
         """Verify LLM receives system prompt and trimmed history, returning reformulated question."""
         history = [
@@ -190,4 +207,3 @@ class TestHistoryAwareRetriever(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

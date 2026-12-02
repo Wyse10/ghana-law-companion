@@ -64,6 +64,8 @@ class QueryAPIResponse(BaseModel):
     sources: list[QuerySource]
     timing: QueryTiming
     history: list[ChatMessage] = Field(default_factory=list, description="Conversation history for this session")
+    summary: str = Field(default="", description="Bounded summary of older archived turns in this session")
+    turn_count: int = Field(default=0, description="Total number of completed turns in this session")
     disclaimer: str = (
         "This is legal information, not legal advice. Consult a qualified "
         "Ghanaian lawyer for advice about your situation."
@@ -75,3 +77,5 @@ class ConversationHistoryResponse(BaseModel):
 
     session_id: str
     messages: list[ChatMessage]
+    summary: str = ""
+    turn_count: int = 0

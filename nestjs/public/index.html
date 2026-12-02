@@ -61,7 +61,16 @@
       </div>
 
       <div class="sidebar-section-title">
-        <span>Session Chat</span>
+        <span>Chat Sessions</span>
+        <span class="chapter-count-pill" id="sessionCountBadge">1</span>
+      </div>
+
+      <div class="sessions-list" id="sessionsList">
+        <!-- Dynamically populated chat sessions -->
+      </div>
+
+      <div class="sidebar-section-title">
+        <span>Current Session</span>
         <span class="chapter-count-pill" id="sessionTurnBadge">0 turns</span>
       </div>
 
@@ -109,8 +118,13 @@
               <!-- Conversation Thread Indicator -->
               <div class="conversation-pill hidden" id="conversationIndicator">
                 <span class="conv-icon">💬</span>
-                <span class="conv-text">Contextual Conversation Active (Turn <span id="conversationTurnCount">1</span>)</span>
-                <button type="button" class="conv-reset-btn" id="resetSessionBtn" title="Start fresh conversation">✕ New Chat</button>
+                <span class="conv-text">Session Active (Turn <span id="conversationTurnCount">1</span>)</span>
+                <button type="button" class="summary-badge hidden" id="summaryBufferBadge" title="Older turns are compacted into conversational summary buffer memory">🧠 Summary Buffer</button>
+                <button type="button" class="conv-reset-btn" id="resetSessionBtn" title="Create a new chat session">＋ New Chat</button>
+              </div>
+              <div class="summary-buffer-panel hidden" id="summaryBufferPanel">
+                <div class="summary-buffer-title">Conversational Summary Buffer Memory</div>
+                <pre class="summary-buffer-content" id="summaryBufferContent"></pre>
               </div>
 
               <textarea
@@ -198,6 +212,9 @@
       <!-- Results Display Section -->
       <section class="results-section hidden" id="resultsSection">
         
+        <!-- Prior Conversation Thread in Active Session -->
+        <div class="conversation-thread hidden" id="conversationThread"></div>
+
         <!-- Answer Card -->
         <article class="answer-card" id="answerCard">
           <div class="card-header">
