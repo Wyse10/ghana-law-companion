@@ -113,13 +113,6 @@ To start both the FastAPI core engine and the NestJS client in one command:
 ```
 
 Then open your browser to **http://localhost:3000**.
-If port 3000 is already in use, stop the process using it or choose another
-port before launching:
-
-```powershell
-$env:PORT = "3001"
-.\scripts\run_app.ps1
-```
 
 ### Running end-to-end integration tests
 

@@ -32,32 +32,3 @@ CREATE INDEX IF NOT EXISTS document_chunks_embedding_idx
 
 CREATE INDEX IF NOT EXISTS document_chunks_article_idx
     ON document_chunks (chapter_number, article_number);
-
-CREATE TABLE IF NOT EXISTS app_users (
-    id UUID PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS oauth_identities (
-    provider TEXT NOT NULL,
-    provider_subject TEXT NOT NULL,
-    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (provider, provider_subject)
-);
-
-CREATE TABLE IF NOT EXISTS conversations (
-    id UUID PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-    title TEXT NOT NULL DEFAULT 'New Chat',
-    messages JSONB NOT NULL DEFAULT '[]'::jsonb,
-    summary TEXT NOT NULL DEFAULT '',
-    total_turns INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS conversations_user_updated_idx
-    ON conversations (user_id, updated_at DESC);
