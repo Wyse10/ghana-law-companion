@@ -131,6 +131,9 @@ class ConversationSession:
         self.created_at: float = time.time()
         self.updated_at: float = time.time()
         self.messages: list[ChatMessage] = []
+        self.summary: str = ""
+        self.archived_citations: set[str] = set()
+        self.total_turns: int = 0
 
     def add_user_message(self, content: str) -> ChatMessage:
         msg = ChatMessage(role="user", content=content, timestamp=time.time())
@@ -175,7 +178,7 @@ class ConversationSession:
 
     def get_citations(self) -> set[str]:
         """Collect all citations mentioned across assistant turns."""
-        citations: set[str] = set()
+        citations: set[str] = set(self.archived_citations)
         for msg in self.messages:
             if msg.role == "assistant":
                 for cit in msg.citations:
@@ -191,11 +194,59 @@ class ConversationSession:
 class ConversationMemory:
     """Thread-safe conversation memory manager for multi-turn legal Q&A."""
 
-    def __init__(self, max_turns: int = 10, ttl_seconds: int = 86400) -> None:
+    def __init__(
+        self,
+        max_turns: int = 4,
+        ttl_seconds: int = 86400,
+        summary_max_chars: int = 4000,
+    ) -> None:
+        if max_turns < 1:
+            raise ValueError("max_turns must be at least 1")
+        if summary_max_chars < 1:
+            raise ValueError("summary_max_chars must be at least 1")
         self.max_turns = max_turns
         self.ttl_seconds = ttl_seconds
+        self.summary_max_chars = summary_max_chars
         self._sessions: dict[str, ConversationSession] = {}
         self._lock = Lock()
+
+    def _append_to_summary(
+        self,
+        session: ConversationSession,
+        messages: list[ChatMessage],
+    ) -> None:
+        """Archive older turns in a bounded summary buffer.
+
+        This intentionally preserves the original wording and citations. The
+        summary helps resolve references, but retrieved constitutional chunks
+        remain the source of legal authority.
+        """
+        lines = [session.summary] if session.summary else ["Earlier conversation:"]
+        for message in messages:
+            role = "User" if message.role == "user" else "Assistant"
+            lines.append(f"{role}: {message.content}")
+            if message.citations:
+                lines.append(f"Citations: {', '.join(message.citations)}")
+                session.archived_citations.update(message.citations)
+
+        summary = "\n".join(lines)
+        if len(summary) > self.summary_max_chars:
+            prefix = "Earlier conversation (oldest details truncated):\n"
+            if self.summary_max_chars <= len(prefix):
+                summary = prefix[: self.summary_max_chars]
+            else:
+                summary = prefix + summary[-(self.summary_max_chars - len(prefix)) :]
+        session.summary = summary
+
+    def _retain_recent_turns(self, session: ConversationSession) -> None:
+        """Move complete old turns from the buffer into the summary."""
+        max_messages = self.max_turns * 2
+        if len(session.messages) <= max_messages:
+            return
+        archived_count = len(session.messages) - max_messages
+        archived = session.messages[:archived_count]
+        session.messages = session.messages[archived_count:]
+        self._append_to_summary(session, archived)
 
     def get_or_create_session(self, session_id: str | None = None) -> str:
         """Get an existing session or generate a new unique session ID."""
@@ -234,6 +285,22 @@ class ConversationMemory:
                 }
                 for m in session.messages
             ]
+
+    def get_summary(self, session_id: str) -> str:
+        """Return the bounded summary of older turns for a session."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            return session.summary if session else ""
+
+    def get_turn_count(self, session_id: str) -> int:
+        """Return the total number of completed turns in a session."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if not session:
+                return 0
+            return session.total_turns or sum(
+                1 for m in session.messages if m.role == "user"
+            )
 
     def get_trimmed_messages(
         self,
@@ -282,7 +349,8 @@ class ConversationMemory:
 
             session.add_user_message(user_query)
             session.add_assistant_message(assistant_answer, citations)
-            session.trim(self.max_turns)
+            session.total_turns += 1
+            self._retain_recent_turns(session)
             return list(session.messages)
 
     def set_history(self, session_id: str, messages: list[ChatMessage]) -> None:
@@ -290,7 +358,8 @@ class ConversationMemory:
         with self._lock:
             session = ConversationSession(session_id)
             session.messages = list(messages)
-            session.trim(self.max_turns)
+            session.total_turns = sum(1 for m in messages if m.role == "user")
+            self._retain_recent_turns(session)
             self._sessions[session_id] = session
 
     def clear_session(self, session_id: str) -> bool:
@@ -380,4 +449,3 @@ def get_conversation_memory() -> ConversationMemory:
             if _default_memory is None:
                 _default_memory = ConversationMemory()
     return _default_memory
-
