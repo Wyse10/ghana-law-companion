@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     api_key: SecretStr | None = None
     api_keys: str = ""
     require_api_key: bool = False
+    auth_secret: SecretStr | None = None
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str | None = None
     rate_limit_enabled: bool = False
     rate_limit_per_minute: int = 10
     cors_origins: str = ""

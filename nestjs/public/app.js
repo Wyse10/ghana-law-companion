@@ -33,7 +33,6 @@ const CONSTITUTION_CHAPTERS = [
 ];
 
 // State
-const SESSIONS_STORAGE_KEY = "glc_sessions_v1";
 const ACTIVE_SESSION_STORAGE_KEY = "glc_active_session_local_id_v1";
 
 let selectedChapterFilter = "";
@@ -45,7 +44,8 @@ let sessionTurnCount = 0;
 let sessionTurns = [];
 let activeTurnIndex = -1;
 let currentSessionSummary = "";
-let needsBackendRehydration = false;
+let currentAccount = null;
+let authMode = "login";
 
 // DOM Elements
 const queryForm = document.getElementById("queryForm");
@@ -97,16 +97,24 @@ const helpModal = document.getElementById("helpModal");
 const helpModalBtn = document.getElementById("helpModalBtn");
 const closeHelpBtn = document.getElementById("closeHelpBtn");
 const confirmHelpBtn = document.getElementById("confirmHelpBtn");
+const authScreen = document.getElementById("authScreen");
+const appLayout = document.getElementById("appLayout");
+const authForm = document.getElementById("authForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authTitle = document.getElementById("authTitle");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const authError = document.getElementById("authError");
+const authModeToggle = document.getElementById("authModeToggle");
+const googleSignInBtn = document.getElementById("googleSignInBtn");
+const accountEmail = document.getElementById("accountEmail");
+const logoutBtn = document.getElementById("logoutBtn");
 
 // Initialize application
 document.addEventListener("DOMContentLoaded", () => {
-  loadSessionsFromStorage();
-  renderSessionsList();
-  renderSessionChat();
-  restoreActiveSessionView();
   populateChapterSelect();
-  checkBackendHealth();
   attachEventListeners();
+  void initializeAccount();
 });
 
 function createLocalSessionRecord() {
@@ -148,66 +156,152 @@ function syncMemoryFromActiveSession() {
 
 function saveSessionsToStorage() {
   try {
-    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
     localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, activeSessionLocalId || "");
   } catch (_) {
-    // Ignore storage quota errors
+    // The active session identifier is only a convenience; the server owns all saved data.
   }
 }
 
-function loadSessionsFromStorage() {
+function setAuthenticatedView(isAuthenticated) {
+  authScreen.classList.toggle("hidden", isAuthenticated);
+  appLayout.classList.toggle("hidden", !isAuthenticated);
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const registering = mode === "register";
+  authTitle.textContent = registering ? "Create your account" : "Sign in to Ghana Law Companion";
+  authSubmitBtn.textContent = registering ? "Create account" : "Sign in";
+  authPassword.autocomplete = registering ? "new-password" : "current-password";
+  authPassword.minLength = registering ? 12 : 1;
+  authModeToggle.textContent = registering ? "Already have an account? Sign in" : "Create an account";
+  authError.classList.add("hidden");
+}
+
+async function initializeAccount() {
   try {
-    const rawSessions = localStorage.getItem(SESSIONS_STORAGE_KEY);
-    const savedActiveId = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
-    if (rawSessions) {
-      const parsed = JSON.parse(rawSessions);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        sessions = parsed;
-      }
+    const response = await fetch("/api/auth/me");
+    if (response.status === 401) {
+      setAuthenticatedView(false);
+      setAuthMode("login");
+      return;
     }
-    if (savedActiveId && sessions.some((s) => s.localId === savedActiveId)) {
-      activeSessionLocalId = savedActiveId;
+    if (!response.ok) {
+      throw new Error("Unable to verify your sign-in. Please try again.");
     }
-  } catch (_) {
-    sessions = [];
+    currentAccount = await response.json();
+    await enterAccount();
+  } catch (error) {
+    setAuthenticatedView(false);
+    setAuthMode("login");
+    showAuthError(error.message || "The service is unavailable.");
   }
-  if (sessions.length === 0) {
-    const initial = createLocalSessionRecord();
-    sessions = [initial];
-    activeSessionLocalId = initial.localId;
-  } else if (!activeSessionLocalId) {
-    activeSessionLocalId = sessions[0].localId;
+}
+
+async function enterAccount() {
+  await loadServerConversations();
+  accountEmail.textContent = currentAccount.email;
+  setAuthenticatedView(true);
+  renderSessionsList();
+  renderSessionChat();
+  restoreActiveSessionView();
+  checkBackendHealth();
+}
+
+async function loadServerConversations() {
+  const response = await fetch("/api/conversations");
+  if (response.status === 401) {
+    currentAccount = null;
+    setAuthenticatedView(false);
+    throw new Error("Your session expired. Please sign in again.");
+  }
+  if (!response.ok) {
+    throw new Error("Could not load your saved conversations.");
+  }
+  const saved = await response.json();
+  sessions = saved.map((item) => ({
+    localId: item.session_id,
+    backendSessionId: item.session_id,
+    title: item.title || "New Chat",
+    createdAt: Date.parse(item.created_at),
+    updatedAt: Date.parse(item.updated_at),
+    summary: item.summary || "",
+    turnCount: item.turn_count || 0,
+    turns: [],
+  }));
+  const preferredId = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+  activeSessionLocalId = sessions.some((session) => session.localId === preferredId)
+    ? preferredId
+    : sessions.length > 0
+      ? sessions[0].localId
+      : null;
+  if (!activeSessionLocalId) {
+    const draft = createLocalSessionRecord();
+    sessions = [draft];
+    activeSessionLocalId = draft.localId;
   }
   syncMemoryFromActiveSession();
-  saveSessionsToStorage();
+  const active = getActiveSession();
+  if (active.backendSessionId) {
+    await loadConversationDetail(active);
+  }
 }
 
-async function verifyBackendSessionState(session) {
-  if (!session || !session.backendSessionId || session.turns.length === 0) {
-    needsBackendRehydration = false;
-    return;
-  }
-  try {
-    const res = await fetch(`/api/session/${encodeURIComponent(session.backendSessionId)}`);
-    if (res.ok) {
-      const data = await res.json();
-      const backendMessages = Array.isArray(data.messages) ? data.messages : [];
-      if (backendMessages.length === 0 && session.turns.length > 0) {
-        needsBackendRehydration = true;
-      } else {
-        needsBackendRehydration = false;
-        if (typeof data.summary === "string" && data.summary) {
-          session.summary = data.summary;
-          currentSessionSummary = data.summary;
-          updateConversationUI();
-          saveSessionsToStorage();
-        }
-      }
+async function loadConversationDetail(session) {
+  const response = await fetch(`/api/session/${encodeURIComponent(session.backendSessionId)}`);
+  if (!response.ok) {
+    if (response.status === 401) {
+      currentAccount = null;
+      setAuthenticatedView(false);
     }
-  } catch (_) {
-    // If check fails, allow query to proceed and rehydrate if needed
-    needsBackendRehydration = session.turns.length > 0;
+    throw new Error("Could not open this saved conversation.");
   }
+  const data = await response.json();
+  session.summary = data.summary || "";
+  session.turnCount = data.turn_count || 0;
+  const messages = Array.isArray(data.messages) ? data.messages : [];
+  const turns = [];
+  let pendingQuery = null;
+  for (const message of messages) {
+    if (message.role === "user") {
+      pendingQuery = message;
+    } else if (message.role === "assistant" && pendingQuery) {
+      const citations = Array.isArray(message.citations) ? message.citations : [];
+      turns.push({
+        turn: turns.length + 1,
+        query: pendingQuery.content,
+        answer: message.content,
+        citations,
+        time: new Date((message.timestamp || 0) * 1000).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        data: {
+          answer: { answer: message.content, citations },
+          sources: [],
+          timing: {},
+          turn_count: turns.length + 1,
+        },
+      });
+      pendingQuery = null;
+    }
+  }
+  session.turns = turns;
+  syncMemoryFromActiveSession();
+  renderSessionChat();
+  updateConversationUI();
+  renderConversationThread();
+  if (turns.length > 0) {
+    activeTurnIndex = turns.length - 1;
+    renderResults(turns[activeTurnIndex].data, turns[activeTurnIndex].query, false);
+  } else {
+    resultsSection.classList.add("hidden");
+  }
+}
+
+function showAuthError(message) {
+  authError.textContent = message;
+  authError.classList.remove("hidden");
 }
 
 function restoreActiveSessionView() {
@@ -219,7 +313,6 @@ function restoreActiveSessionView() {
     if (lastTurn && lastTurn.data) {
       renderResults(lastTurn.data, lastTurn.query, false);
     }
-    void verifyBackendSessionState(active);
   } else {
     resultsSection.classList.add("hidden");
   }
@@ -264,25 +357,36 @@ function renderSessionsList() {
   });
 }
 
-function switchToSession(localId) {
+async function switchToSession(localId) {
   if (localId === activeSessionLocalId) return;
   activeSessionLocalId = localId;
   syncMemoryFromActiveSession();
   saveSessionsToStorage();
   renderSessionsList();
-  renderSessionChat();
-  restoreActiveSessionView();
+  try {
+    const active = getActiveSession();
+    if (active.backendSessionId) {
+      await loadConversationDetail(active);
+    } else {
+      renderSessionChat();
+      restoreActiveSessionView();
+    }
+  } catch (error) {
+    showError("Could Not Open Conversation", error.message);
+  }
   sidebar.classList.remove("open");
 }
 
 async function deleteSession(localId) {
   const target = sessions.find((s) => s.localId === localId);
   if (target && target.backendSessionId) {
-    try {
-      await fetch(`/api/session/${encodeURIComponent(target.backendSessionId)}`, {
-        method: "DELETE",
-      });
-    } catch (_) {}
+    const response = await fetch(`/api/session/${encodeURIComponent(target.backendSessionId)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      showError("Could Not Delete Conversation", "Please try again.");
+      return;
+    }
   }
 
   sessions = sessions.filter((s) => s.localId !== localId);
@@ -464,6 +568,57 @@ function setHealthStatus(isOnline, message) {
 
 // Event Listeners
 function attachEventListeners() {
+  authModeToggle.addEventListener("click", () => {
+    setAuthMode(authMode === "login" ? "register" : "login");
+  });
+
+  authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    authError.classList.add("hidden");
+    authSubmitBtn.disabled = true;
+    try {
+      const response = await fetch(`/api/auth/${authMode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: authEmail.value.trim(),
+          password: authPassword.value,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.detail || "Unable to authenticate.");
+      }
+      currentAccount = payload;
+      authPassword.value = "";
+      await enterAccount();
+    } catch (error) {
+      showAuthError(error.message || "Unable to authenticate.");
+    } finally {
+      authSubmitBtn.disabled = false;
+    }
+  });
+
+  googleSignInBtn.addEventListener("click", () => {
+    window.location.assign("/api/auth/google/login");
+  });
+
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        throw new Error("Unable to sign out.");
+      }
+      currentAccount = null;
+      sessions = [];
+      activeSessionLocalId = null;
+      setAuthenticatedView(false);
+      setAuthMode("login");
+    } catch (error) {
+      showError("Sign Out Failed", error.message);
+    }
+  });
+
   // Query submission
   queryForm.addEventListener("submit", handleSubmit);
 
@@ -554,19 +709,6 @@ async function handleSubmit(e) {
     session_id: currentSessionId || null
   };
 
-  if (needsBackendRehydration && active.turns.length > 0) {
-    const rehydratedMessages = [];
-    active.turns.forEach((turn) => {
-      rehydratedMessages.push({ role: "user", content: turn.query });
-      rehydratedMessages.push({
-        role: "assistant",
-        content: turn.answer,
-        citations: Array.isArray(turn.citations) ? turn.citations : [],
-      });
-    });
-    payload.messages = rehydratedMessages;
-  }
-
   try {
     updateLoadingStep("Retrieving constitutional context & semantic embeddings...");
 
@@ -591,7 +733,6 @@ async function handleSubmit(e) {
     }
 
     currentResponseData = data;
-    needsBackendRehydration = false;
     renderResults(data, query, true);
     queryInput.value = "";
   } catch (error) {
@@ -741,7 +882,6 @@ function resetConversation() {
     activeSessionLocalId = newSession.localId;
   }
 
-  needsBackendRehydration = false;
   syncMemoryFromActiveSession();
   saveSessionsToStorage();
   renderSessionsList();

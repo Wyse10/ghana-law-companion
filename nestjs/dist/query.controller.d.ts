@@ -13,7 +13,8 @@ export declare class QueryDto implements QueryRequest {
 export declare class QueryController {
     private readonly queryService;
     constructor(queryService: QueryService);
-    query(request: QueryDto): Promise<unknown>;
-    getSession(sessionId: string): Promise<unknown>;
-    clearSession(sessionId: string): Promise<unknown>;
+    query(request: QueryDto, cookie?: string): Promise<unknown>;
+    listConversations(cookie?: string): Promise<unknown>;
+    getSession(sessionId: string, cookie?: string): Promise<unknown>;
+    clearSession(sessionId: string, cookie?: string): Promise<unknown>;
 }
