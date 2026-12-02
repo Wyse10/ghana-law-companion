@@ -28,7 +28,7 @@ export class QueryService {
     return process.env.API_KEY || "";
   }
 
-  async forward(request: QueryRequest): Promise<unknown> {
+  async forward(request: QueryRequest, cookie?: string): Promise<unknown> {
     if (!request.query?.trim()) {
       throw new BadRequestException("query must not be empty");
     }
@@ -39,6 +39,7 @@ export class QueryService {
         headers: {
           "Content-Type": "application/json",
           "X-API-Key": this.apiKey,
+          ...(cookie ? { Cookie: cookie } : {}),
         },
         body: JSON.stringify({
           query: request.query.trim(),
@@ -68,7 +69,33 @@ export class QueryService {
     }
   }
 
-  async getSession(sessionId: string): Promise<unknown> {
+  async listConversations(cookie?: string): Promise<unknown> {
+    try {
+      const response = await fetch(`${this.fastApiUrl}/api/v1/conversations`, {
+        method: "GET",
+        headers: {
+          "X-API-Key": this.apiKey,
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new BadGatewayException(payload);
+      }
+      return payload;
+    } catch (error) {
+      if (error instanceof BadGatewayException) {
+        throw error;
+      }
+      throw new ServiceUnavailableException(
+        "FastAPI is unavailable.",
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  }
+
+  async getSession(sessionId: string, cookie?: string): Promise<unknown> {
     try {
       const response = await fetch(
         `${this.fastApiUrl}/api/v1/conversations/${encodeURIComponent(sessionId)}`,
@@ -76,6 +103,7 @@ export class QueryService {
           method: "GET",
           headers: {
             "X-API-Key": this.apiKey,
+            ...(cookie ? { Cookie: cookie } : {}),
           },
           signal: AbortSignal.timeout(15_000),
         },
@@ -96,7 +124,7 @@ export class QueryService {
     }
   }
 
-  async clearSession(sessionId: string): Promise<unknown> {
+  async clearSession(sessionId: string, cookie?: string): Promise<unknown> {
     try {
       const response = await fetch(
         `${this.fastApiUrl}/api/v1/conversations/${encodeURIComponent(sessionId)}`,
@@ -104,12 +132,20 @@ export class QueryService {
           method: "DELETE",
           headers: {
             "X-API-Key": this.apiKey,
+            ...(cookie ? { Cookie: cookie } : {}),
           },
           signal: AbortSignal.timeout(15_000),
         },
       );
-      return await response.json();
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new BadGatewayException(payload);
+      }
+      return payload;
     } catch (error) {
+      if (error instanceof BadGatewayException) {
+        throw error;
+      }
       throw new ServiceUnavailableException(
         "FastAPI is unavailable.",
         error instanceof Error ? error.message : undefined,

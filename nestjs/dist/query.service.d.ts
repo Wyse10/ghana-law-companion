@@ -12,7 +12,8 @@ export interface QueryRequest {
 export declare class QueryService {
     private get fastApiUrl();
     private get apiKey();
-    forward(request: QueryRequest): Promise<unknown>;
-    getSession(sessionId: string): Promise<unknown>;
-    clearSession(sessionId: string): Promise<unknown>;
+    forward(request: QueryRequest, cookie?: string): Promise<unknown>;
+    listConversations(cookie?: string): Promise<unknown>;
+    getSession(sessionId: string, cookie?: string): Promise<unknown>;
+    clearSession(sessionId: string, cookie?: string): Promise<unknown>;
 }
