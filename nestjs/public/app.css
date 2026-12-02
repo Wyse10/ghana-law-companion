@@ -76,113 +76,6 @@ html, body {
 .ribbon-green { flex: 1; background-color: #006b3f; }
 
 /* Main Application Layout */
-.auth-screen {
-  min-height: calc(100vh - 4px);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 50% 20%, rgba(245, 158, 11, 0.12), transparent 40%),
-    var(--bg-primary);
-}
-
-.auth-card {
-  width: min(100%, 420px);
-  padding: 32px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--bg-secondary);
-  box-shadow: var(--shadow-lg);
-}
-
-.auth-brand-icon {
-  font-size: 32px;
-  text-align: center;
-  margin-bottom: 12px;
-}
-
-.auth-card h1 {
-  font-size: 21px;
-  text-align: center;
-}
-
-.auth-description {
-  margin: 6px 0 24px;
-  color: var(--text-muted);
-  font-size: 13px;
-  text-align: center;
-}
-
-.auth-card label {
-  display: block;
-  margin: 14px 0 6px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.auth-card input {
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  outline: none;
-  background: var(--bg-input);
-  color: var(--text-main);
-  font: inherit;
-}
-
-.auth-card input:focus {
-  border-color: var(--gold-primary);
-}
-
-.auth-submit,
-.google-signin-btn {
-  width: 100%;
-  justify-content: center;
-  margin-top: 18px;
-}
-
-.google-signin-btn {
-  padding: 10px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  color: var(--text-main);
-  font: inherit;
-  cursor: pointer;
-}
-
-.google-signin-btn:hover {
-  background: var(--bg-surface-elevated);
-}
-
-.auth-mode-toggle {
-  width: 100%;
-  margin-top: 14px;
-  border: 0;
-  background: transparent;
-  color: var(--blue-primary);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.auth-error {
-  margin-top: 10px;
-  color: #fca5a5;
-  font-size: 12px;
-}
-
-.account-email {
-  max-width: 240px;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .app-layout {
   display: flex;
   height: calc(100vh - 4px);
@@ -617,12 +510,6 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .topbar-tag {
