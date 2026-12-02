@@ -78,17 +78,14 @@ let QueryController = class QueryController {
     constructor(queryService) {
         this.queryService = queryService;
     }
-    query(request, cookie) {
-        return this.queryService.forward(request, cookie);
+    query(request) {
+        return this.queryService.forward(request);
     }
-    listConversations(cookie) {
-        return this.queryService.listConversations(cookie);
+    getSession(sessionId) {
+        return this.queryService.getSession(sessionId);
     }
-    getSession(sessionId, cookie) {
-        return this.queryService.getSession(sessionId, cookie);
-    }
-    clearSession(sessionId, cookie) {
-        return this.queryService.clearSession(sessionId, cookie);
+    clearSession(sessionId) {
+        return this.queryService.clearSession(sessionId);
     }
 };
 exports.QueryController = QueryController;
@@ -96,35 +93,24 @@ __decorate([
     (0, common_1.Post)("query"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Body)()),
-    __param(1, (0, common_1.Headers)("cookie")),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [QueryDto, String]),
+    __metadata("design:paramtypes", [QueryDto]),
     __metadata("design:returntype", void 0)
 ], QueryController.prototype, "query", null);
-__decorate([
-    (0, common_1.Get)("conversations"),
-    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
-    __param(0, (0, common_1.Headers)("cookie")),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
-    __metadata("design:returntype", void 0)
-], QueryController.prototype, "listConversations", null);
 __decorate([
     (0, common_1.Get)("session/:sessionId"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Param)("sessionId")),
-    __param(1, (0, common_1.Headers)("cookie")),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], QueryController.prototype, "getSession", null);
 __decorate([
     (0, common_1.Delete)("session/:sessionId"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Param)("sessionId")),
-    __param(1, (0, common_1.Headers)("cookie")),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], QueryController.prototype, "clearSession", null);
 exports.QueryController = QueryController = __decorate([
