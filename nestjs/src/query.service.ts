@@ -5,17 +5,10 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 
-export interface QueryMessage {
-  role: string;
-  content: string;
-  citations?: string[];
-}
-
 export interface QueryRequest {
   query: string;
   chapter?: string | null;
   session_id?: string | null;
-  messages?: QueryMessage[] | null;
 }
 
 @Injectable()
@@ -44,9 +37,8 @@ export class QueryService {
           query: request.query.trim(),
           chapter: request.chapter || null,
           session_id: request.session_id || null,
-          ...(request.messages ? { messages: request.messages } : {}),
         }),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(65_000),
       });
       const payload: unknown = await response.json();
 
@@ -59,34 +51,6 @@ export class QueryService {
         error instanceof BadGatewayException ||
         error instanceof BadRequestException
       ) {
-        throw error;
-      }
-      throw new ServiceUnavailableException(
-        "FastAPI is unavailable.",
-        error instanceof Error ? error.message : undefined,
-      );
-    }
-  }
-
-  async getSession(sessionId: string): Promise<unknown> {
-    try {
-      const response = await fetch(
-        `${this.fastApiUrl}/api/v1/conversations/${encodeURIComponent(sessionId)}`,
-        {
-          method: "GET",
-          headers: {
-            "X-API-Key": this.apiKey,
-          },
-          signal: AbortSignal.timeout(15_000),
-        },
-      );
-      const payload: unknown = await response.json();
-      if (!response.ok) {
-        throw new BadGatewayException(payload);
-      }
-      return payload;
-    } catch (error) {
-      if (error instanceof BadGatewayException) {
         throw error;
       }
       throw new ServiceUnavailableException(

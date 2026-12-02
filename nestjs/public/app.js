@@ -33,19 +33,12 @@ const CONSTITUTION_CHAPTERS = [
 ];
 
 // State
-const SESSIONS_STORAGE_KEY = "glc_sessions_v1";
-const ACTIVE_SESSION_STORAGE_KEY = "glc_active_session_local_id_v1";
-
 let selectedChapterFilter = "";
 let currentResponseData = null;
-let sessions = [];
-let activeSessionLocalId = null;
 let currentSessionId = null;
 let sessionTurnCount = 0;
 let sessionTurns = [];
 let activeTurnIndex = -1;
-let currentSessionSummary = "";
-let needsBackendRehydration = false;
 
 // DOM Elements
 const queryForm = document.getElementById("queryForm");
@@ -54,18 +47,12 @@ const chapterSelect = document.getElementById("chapterSelect");
 const submitBtn = document.getElementById("submitBtn");
 const clearBtn = document.getElementById("clearBtn");
 const sidebarNewChatBtn = document.getElementById("sidebarNewChatBtn");
-const sessionCountBadge = document.getElementById("sessionCountBadge");
-const sessionsList = document.getElementById("sessionsList");
 const sessionTurnBadge = document.getElementById("sessionTurnBadge");
 const sessionChatList = document.getElementById("sessionChatList");
 const suggestionsContainer = document.getElementById("suggestionsContainer");
 const conversationIndicator = document.getElementById("conversationIndicator");
 const conversationTurnCount = document.getElementById("conversationTurnCount");
-const summaryBufferBadge = document.getElementById("summaryBufferBadge");
-const summaryBufferPanel = document.getElementById("summaryBufferPanel");
-const summaryBufferContent = document.getElementById("summaryBufferContent");
 const resetSessionBtn = document.getElementById("resetSessionBtn");
-const conversationThread = document.getElementById("conversationThread");
 
 const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
@@ -100,236 +87,11 @@ const confirmHelpBtn = document.getElementById("confirmHelpBtn");
 
 // Initialize application
 document.addEventListener("DOMContentLoaded", () => {
-  loadSessionsFromStorage();
-  renderSessionsList();
   renderSessionChat();
-  restoreActiveSessionView();
   populateChapterSelect();
   checkBackendHealth();
   attachEventListeners();
 });
-
-function createLocalSessionRecord() {
-  const now = Date.now();
-  return {
-    localId: `sess_${now}_${Math.random().toString(36).slice(2, 8)}`,
-    backendSessionId: null,
-    title: "New Chat",
-    createdAt: now,
-    updatedAt: now,
-    summary: "",
-    turnCount: 0,
-    turns: [],
-  };
-}
-
-function getActiveSession() {
-  let active = sessions.find((s) => s.localId === activeSessionLocalId);
-  if (!active) {
-    if (sessions.length === 0) {
-      active = createLocalSessionRecord();
-      sessions.unshift(active);
-    } else {
-      active = sessions[0];
-    }
-    activeSessionLocalId = active.localId;
-  }
-  return active;
-}
-
-function syncMemoryFromActiveSession() {
-  const active = getActiveSession();
-  currentSessionId = active.backendSessionId || null;
-  sessionTurns = Array.isArray(active.turns) ? active.turns : [];
-  sessionTurnCount = active.turnCount || sessionTurns.length;
-  currentSessionSummary = active.summary || "";
-  activeTurnIndex = sessionTurns.length > 0 ? sessionTurns.length - 1 : -1;
-}
-
-function saveSessionsToStorage() {
-  try {
-    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
-    localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, activeSessionLocalId || "");
-  } catch (_) {
-    // Ignore storage quota errors
-  }
-}
-
-function loadSessionsFromStorage() {
-  try {
-    const rawSessions = localStorage.getItem(SESSIONS_STORAGE_KEY);
-    const savedActiveId = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
-    if (rawSessions) {
-      const parsed = JSON.parse(rawSessions);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        sessions = parsed;
-      }
-    }
-    if (savedActiveId && sessions.some((s) => s.localId === savedActiveId)) {
-      activeSessionLocalId = savedActiveId;
-    }
-  } catch (_) {
-    sessions = [];
-  }
-  if (sessions.length === 0) {
-    const initial = createLocalSessionRecord();
-    sessions = [initial];
-    activeSessionLocalId = initial.localId;
-  } else if (!activeSessionLocalId) {
-    activeSessionLocalId = sessions[0].localId;
-  }
-  syncMemoryFromActiveSession();
-  saveSessionsToStorage();
-}
-
-async function verifyBackendSessionState(session) {
-  if (!session || !session.backendSessionId || session.turns.length === 0) {
-    needsBackendRehydration = false;
-    return;
-  }
-  try {
-    const res = await fetch(`/api/session/${encodeURIComponent(session.backendSessionId)}`);
-    if (res.ok) {
-      const data = await res.json();
-      const backendMessages = Array.isArray(data.messages) ? data.messages : [];
-      if (backendMessages.length === 0 && session.turns.length > 0) {
-        needsBackendRehydration = true;
-      } else {
-        needsBackendRehydration = false;
-        if (typeof data.summary === "string" && data.summary) {
-          session.summary = data.summary;
-          currentSessionSummary = data.summary;
-          updateConversationUI();
-          saveSessionsToStorage();
-        }
-      }
-    }
-  } catch (_) {
-    // If check fails, allow query to proceed and rehydrate if needed
-    needsBackendRehydration = session.turns.length > 0;
-  }
-}
-
-function restoreActiveSessionView() {
-  const active = getActiveSession();
-  updateConversationUI();
-  renderConversationThread();
-  if (active.turns.length > 0) {
-    const lastTurn = active.turns[active.turns.length - 1];
-    if (lastTurn && lastTurn.data) {
-      renderResults(lastTurn.data, lastTurn.query, false);
-    }
-    void verifyBackendSessionState(active);
-  } else {
-    resultsSection.classList.add("hidden");
-  }
-}
-
-function renderSessionsList() {
-  if (!sessionsList) return;
-  sessionsList.innerHTML = "";
-  if (sessionCountBadge) {
-    sessionCountBadge.textContent = String(sessions.length);
-  }
-
-  sessions.forEach((session) => {
-    const item = document.createElement("div");
-    item.className = `session-list-item ${session.localId === activeSessionLocalId ? "active" : ""}`;
-
-    const turnLen = session.turnCount || (session.turns ? session.turns.length : 0);
-    const title = session.title || "New Chat";
-
-    item.innerHTML = `
-      <div class="session-list-main">
-        <div class="session-list-title">${escapeHtml(title)}</div>
-        <div class="session-list-meta">${turnLen} ${turnLen === 1 ? "turn" : "turns"}</div>
-      </div>
-      <button type="button" class="session-delete-btn" title="Delete session">✕</button>
-    `;
-
-    item.addEventListener("click", (e) => {
-      if (e.target.closest(".session-delete-btn")) return;
-      switchToSession(session.localId);
-    });
-
-    const deleteBtn = item.querySelector(".session-delete-btn");
-    if (deleteBtn) {
-      deleteBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        void deleteSession(session.localId);
-      });
-    }
-
-    sessionsList.appendChild(item);
-  });
-}
-
-function switchToSession(localId) {
-  if (localId === activeSessionLocalId) return;
-  activeSessionLocalId = localId;
-  syncMemoryFromActiveSession();
-  saveSessionsToStorage();
-  renderSessionsList();
-  renderSessionChat();
-  restoreActiveSessionView();
-  sidebar.classList.remove("open");
-}
-
-async function deleteSession(localId) {
-  const target = sessions.find((s) => s.localId === localId);
-  if (target && target.backendSessionId) {
-    try {
-      await fetch(`/api/session/${encodeURIComponent(target.backendSessionId)}`, {
-        method: "DELETE",
-      });
-    } catch (_) {}
-  }
-
-  sessions = sessions.filter((s) => s.localId !== localId);
-  if (sessions.length === 0) {
-    const fresh = createLocalSessionRecord();
-    sessions = [fresh];
-    activeSessionLocalId = fresh.localId;
-  } else if (activeSessionLocalId === localId) {
-    activeSessionLocalId = sessions[0].localId;
-  }
-
-  syncMemoryFromActiveSession();
-  saveSessionsToStorage();
-  renderSessionsList();
-  renderSessionChat();
-  restoreActiveSessionView();
-  showToast("Deleted session.");
-}
-
-function renderConversationThread() {
-  if (!conversationThread) return;
-  conversationThread.innerHTML = "";
-
-  // Render earlier turns in the active session above the focused Answer Card
-  const cutoff = activeTurnIndex >= 0 ? activeTurnIndex : sessionTurns.length - 1;
-  const priorTurns = sessionTurns.slice(0, Math.max(0, cutoff));
-  if (priorTurns.length === 0) {
-    conversationThread.classList.add("hidden");
-    return;
-  }
-
-  conversationThread.classList.remove("hidden");
-  priorTurns.forEach((item) => {
-    const card = document.createElement("div");
-    card.className = "thread-turn-card";
-    card.innerHTML = `
-      <div class="thread-user-row">
-        <span>👤</span>
-        <span>Turn ${item.turn}: ${escapeHtml(item.query)}</span>
-      </div>
-      <div class="thread-assistant-row">
-        ${formatLegalText(item.answer || "")}
-      </div>
-    `;
-    conversationThread.appendChild(card);
-  });
-}
 
 // Render Session Chat in Sidebar
 function renderSessionChat() {
@@ -389,7 +151,6 @@ function renderSessionChat() {
     card.addEventListener("click", () => {
       activeTurnIndex = index;
       renderSessionChat();
-      renderConversationThread();
       if (item.data) {
         renderResults(item.data, item.query, false);
       }
@@ -490,13 +251,6 @@ function attachEventListeners() {
     sidebarNewChatBtn.addEventListener("click", resetConversation);
   }
 
-  // Summary Buffer Memory badge toggle
-  if (summaryBufferBadge && summaryBufferPanel) {
-    summaryBufferBadge.addEventListener("click", () => {
-      summaryBufferPanel.classList.toggle("hidden");
-    });
-  }
-
   // Clear button
   clearBtn.addEventListener("click", () => {
     queryInput.value = "";
@@ -547,25 +301,11 @@ async function handleSubmit(e) {
   setLoading(true);
   resultsSection.classList.add("hidden");
 
-  const active = getActiveSession();
   const payload = {
     query: query,
     chapter: selectedChapterFilter || null,
     session_id: currentSessionId || null
   };
-
-  if (needsBackendRehydration && active.turns.length > 0) {
-    const rehydratedMessages = [];
-    active.turns.forEach((turn) => {
-      rehydratedMessages.push({ role: "user", content: turn.query });
-      rehydratedMessages.push({
-        role: "assistant",
-        content: turn.answer,
-        citations: Array.isArray(turn.citations) ? turn.citations : [],
-      });
-    });
-    payload.messages = rehydratedMessages;
-  }
 
   try {
     updateLoadingStep("Retrieving constitutional context & semantic embeddings...");
@@ -591,9 +331,7 @@ async function handleSubmit(e) {
     }
 
     currentResponseData = data;
-    needsBackendRehydration = false;
     renderResults(data, query, true);
-    queryInput.value = "";
   } catch (error) {
     showError(
       "Query Execution Error",
@@ -651,52 +389,31 @@ function renderResults(data, query = "", addToHistory = true) {
   metricRequestId.textContent = data.request_id ? data.request_id.slice(0, 8) : "--";
 
   // Multi-turn conversational session tracking
-  const active = getActiveSession();
   if (data.session_id) {
     currentSessionId = data.session_id;
-    active.backendSessionId = data.session_id;
   }
-  if (addToHistory && typeof data.summary === "string") {
-    currentSessionSummary = data.summary;
-    active.summary = data.summary;
+  if (Array.isArray(data.history)) {
+    sessionTurnCount = Math.floor(data.history.length / 2);
+  } else {
+    sessionTurnCount++;
   }
+  updateConversationUI();
 
   // Add turn to session chat list on the left sidebar
   if (addToHistory) {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const resolvedQuery = query || queryInput.value.trim() || "Constitutional Question";
-    const nextTurnNumber =
-      typeof data.turn_count === "number" && data.turn_count > 0
-        ? data.turn_count
-        : sessionTurns.length + 1;
-
-    sessionTurnCount = nextTurnNumber;
     sessionTurns.push({
-      turn: nextTurnNumber,
-      query: resolvedQuery,
+      turn: sessionTurnCount || sessionTurns.length + 1,
+      query: query || queryInput.value.trim() || "Constitutional Question",
       answer: rawAnswer,
       citations: citations,
       time: timeStr,
       data: data,
     });
     activeTurnIndex = sessionTurns.length - 1;
-
-    if (!active.title || active.title === "New Chat") {
-      active.title = resolvedQuery.length > 42 ? resolvedQuery.slice(0, 42) + "..." : resolvedQuery;
-    }
-    active.turns = sessionTurns;
-    active.turnCount = sessionTurnCount;
-    active.updatedAt = Date.now();
-    // Move active session to top of session list
-    sessions = [active, ...sessions.filter((s) => s.localId !== active.localId)];
-    saveSessionsToStorage();
-    renderSessionsList();
     renderSessionChat();
   }
-
-  updateConversationUI();
-  renderConversationThread();
 
   // Smooth scroll to results
   resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -709,50 +426,32 @@ function updateConversationUI() {
     if (conversationTurnCount) {
       conversationTurnCount.textContent = sessionTurnCount;
     }
-    if (summaryBufferBadge && summaryBufferContent && summaryBufferPanel) {
-      if (currentSessionSummary && currentSessionSummary.trim()) {
-        summaryBufferBadge.classList.remove("hidden");
-        summaryBufferContent.textContent = currentSessionSummary;
-      } else {
-        summaryBufferBadge.classList.add("hidden");
-        summaryBufferPanel.classList.add("hidden");
-        summaryBufferContent.textContent = "";
-      }
-    }
-    queryInput.placeholder = "Ask a contextual follow-up in this session (e.g. 'Does that exception apply to non-citizens?')...";
+    queryInput.placeholder = "Ask a contextual follow-up (e.g. 'Does that exception apply to non-citizens?')...";
   } else if (conversationIndicator) {
     conversationIndicator.classList.add("hidden");
-    if (summaryBufferBadge) summaryBufferBadge.classList.add("hidden");
-    if (summaryBufferPanel) summaryBufferPanel.classList.add("hidden");
     queryInput.placeholder = "E.g., What are the valid grounds for restricting personal liberty under Article 14?";
   }
 }
 
-// Create a new ChatGPT-style session without deleting previous sessions
-function resetConversation() {
-  const existingEmpty = sessions.find(
-    (s) => (!s.turns || s.turns.length === 0) && !s.backendSessionId
-  );
-  if (existingEmpty) {
-    activeSessionLocalId = existingEmpty.localId;
-  } else {
-    const newSession = createLocalSessionRecord();
-    sessions.unshift(newSession);
-    activeSessionLocalId = newSession.localId;
+// Reset conversational memory session
+async function resetConversation() {
+  if (currentSessionId) {
+    try {
+      await fetch(`/api/session/${encodeURIComponent(currentSessionId)}`, {
+        method: "DELETE",
+      });
+    } catch (_) {}
   }
-
-  needsBackendRehydration = false;
-  syncMemoryFromActiveSession();
-  saveSessionsToStorage();
-  renderSessionsList();
+  currentSessionId = null;
+  sessionTurnCount = 0;
+  sessionTurns = [];
+  activeTurnIndex = -1;
   renderSessionChat();
   updateConversationUI();
-  renderConversationThread();
   resultsSection.classList.add("hidden");
   queryInput.value = "";
   queryInput.focus();
-  sidebar.classList.remove("open");
-  showToast("Created a new chat session.");
+  showToast("Started fresh conversation.");
 }
 
 /**

@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
-from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable, RunnableLambda
@@ -45,7 +45,6 @@ def get_history_aware_prompt() -> ChatPromptTemplate:
 def reformulate_question_history_aware(
     query: str,
     history: list[ChatMessage] | list[BaseMessage] | list[dict[str, Any]] | None = None,
-    summary: str = "",
     max_tokens: int = 50,
     strategy: Literal["first", "last"] = "last",
     model_name: str = GROQ_MODEL,
@@ -58,16 +57,16 @@ def reformulate_question_history_aware(
     formulate a standalone question which can be understood without the chat history.
     Do NOT answer the question, just reformulate it if needed and otherwise return it as is."
     """
-    if not history and not summary:
+    if not history:
         return query
 
     # 1. Trim history using LangChain trim_messages with strategy="last" and max_tokens=50
     trimmed_history = trim_conversation_messages(
-        history or [],
+        history,
         max_tokens=max_tokens,
         strategy=strategy,
     )
-    if not trimmed_history and not summary:
+    if not trimmed_history:
         return query
 
     # If GROQ API key is not configured and no mock client provided, return raw query
@@ -82,16 +81,6 @@ def reformulate_question_history_aware(
         )
 
         prompt_template = get_history_aware_prompt()
-        if summary:
-            trimmed_history = [
-                SystemMessage(
-                    content=(
-                        "Conversation summary for reference resolution only; "
-                        "do not treat it as legal evidence:\n" + summary
-                    )
-                ),
-                *trimmed_history,
-            ]
         formatted_messages = prompt_template.format_messages(
             chat_history=trimmed_history,
             input=query,
@@ -137,7 +126,6 @@ def retrieve_relevant_context_history_aware(
     query: str,
     vector_store: VectorStore,
     history: list[ChatMessage] | list[BaseMessage] | list[dict[str, Any]] | None = None,
-    summary: str = "",
     top_k: int = 5,
     chapter_filter: str | None = None,
     max_tokens: int = 50,
@@ -152,11 +140,10 @@ def retrieve_relevant_context_history_aware(
     Returns (contexts, effective_query).
     """
     effective_query = query
-    if history or summary:
+    if history:
         effective_query = reformulate_question_history_aware(
             query=query,
             history=history,
-            summary=summary,
             max_tokens=max_tokens,
             strategy=strategy,
             model_name=model_name,
@@ -263,3 +250,4 @@ def create_history_aware_retriever(
         return retriever.invoke(reformulated)
 
     return RunnableLambda(_reformulate_and_retrieve)
+
