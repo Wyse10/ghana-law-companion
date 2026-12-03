@@ -112,7 +112,19 @@ To start both the FastAPI core engine and the NestJS client in one command:
 .\scripts\run_app.ps1
 ```
 
-Then open your browser to **http://localhost:3000**.
+Then open your browser to **http://localhost:3000**. The launcher needs both
+port 8000 for FastAPI and the configured web port available. If port 3000 is
+already in use, choose another web port:
+If port 3000 is already in use, stop the process using it or choose another
+port before launching:
+
+```powershell
+$env:PORT = "3001"
+.\scripts\run_app.ps1
+```
+
+If port 8000 is already in use, stop its existing process before starting the
+launcher; otherwise the local NestJS app may connect to the wrong API service.
 
 ### Running end-to-end integration tests
 
@@ -168,7 +180,7 @@ To run the API against the migrated PostgreSQL index, configure:
 $env:VECTOR_STORE_BACKEND = "postgres"
 $env:SOURCE_SHA256 = "<SHA-256 of the indexed source PDF>"
 $env:DATABASE_URL = "postgresql+psycopg://user:password@host:5432/database"
-uv run uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+uv run python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 The default backend remains `local` until the PostgreSQL migration has been
