@@ -44,7 +44,6 @@ const queryInput = document.getElementById("queryInput");
 const chapterSelect = document.getElementById("chapterSelect");
 const submitBtn = document.getElementById("submitBtn");
 const clearBtn = document.getElementById("clearBtn");
-const chapterList = document.getElementById("chapterList");
 const suggestionsContainer = document.getElementById("suggestionsContainer");
 const conversationIndicator = document.getElementById("conversationIndicator");
 const conversationTurnCount = document.getElementById("conversationTurnCount");
@@ -52,8 +51,6 @@ const resetSessionBtn = document.getElementById("resetSessionBtn");
 
 const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
-const activeFilterBadge = document.getElementById("activeFilterBadge");
-
 const errorBanner = document.getElementById("errorBanner");
 const errorTitle = document.getElementById("errorTitle");
 const errorMessage = document.getElementById("errorMessage");
@@ -84,42 +81,10 @@ const confirmHelpBtn = document.getElementById("confirmHelpBtn");
 
 // Initialize application
 document.addEventListener("DOMContentLoaded", () => {
-  renderChapters();
   populateChapterSelect();
   checkBackendHealth();
   attachEventListeners();
 });
-
-// Render Chapter List in Sidebar
-function renderChapters() {
-  chapterList.innerHTML = "";
-  
-  // "All Chapters" item
-  const allBtn = document.createElement("button");
-  allBtn.type = "button";
-  allBtn.className = "chapter-item active";
-  allBtn.dataset.chapter = "";
-  allBtn.innerHTML = `
-    <span class="chapter-num">ALL</span>
-    <span class="chapter-title">Entire Constitution (1–26)</span>
-  `;
-  allBtn.addEventListener("click", () => selectChapter(""));
-  chapterList.appendChild(allBtn);
-
-  // Individual Chapters
-  CONSTITUTION_CHAPTERS.forEach((ch) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "chapter-item";
-    btn.dataset.chapter = ch.num;
-    btn.innerHTML = `
-      <span class="chapter-num">CH ${ch.num}</span>
-      <span class="chapter-title">${ch.title}</span>
-    `;
-    btn.addEventListener("click", () => selectChapter(ch.num));
-    chapterList.appendChild(btn);
-  });
-}
 
 // Populate Chapter dropdown in search bar
 function populateChapterSelect() {
@@ -131,21 +96,10 @@ function populateChapterSelect() {
   });
 }
 
-// Select Chapter (syncs sidebar and dropdown)
+// Select Chapter
 function selectChapter(chapterNum) {
   selectedChapterFilter = chapterNum;
   chapterSelect.value = chapterNum;
-  activeFilterBadge.textContent = chapterNum ? `Ch ${chapterNum}` : "All";
-
-  // Update active class on sidebar items
-  document.querySelectorAll(".chapter-item").forEach((item) => {
-    if (item.dataset.chapter === chapterNum) {
-      item.classList.add("active");
-      item.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    } else {
-      item.classList.remove("active");
-    }
-  });
 
   // Close mobile sidebar if open
   sidebar.classList.remove("open");

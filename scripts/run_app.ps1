@@ -3,6 +3,7 @@
 
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$port = if ([string]::IsNullOrWhiteSpace($env:PORT)) { "3000" } else { $env:PORT }
 Set-Location $Root
 
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -15,7 +16,7 @@ $env:VECTOR_STORE_BACKEND = "local"
 $fastapiJob = Start-Job -ScriptBlock {
     param($dir)
     Set-Location $dir
-    uv run uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+    uv run python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 } -ArgumentList $Root
 
 # Wait for FastAPI
@@ -41,15 +42,15 @@ if (-not $fastApiReady) {
 Write-Host "  -> FastAPI is live and ready!" -ForegroundColor Green
 
 # 2. Start NestJS BFF on Port 3000
-Write-Host "`n[2/2] Starting NestJS BFF & Web Client on http://127.0.0.1:3000..." -ForegroundColor Green
+Write-Host "`n[2/2] Starting NestJS BFF & Web Client on http://127.0.0.1:$port..." -ForegroundColor Green
 $env:FASTAPI_URL = "http://127.0.0.1:8000"
 $nestjsDir = Join-Path $Root "nestjs"
 
 Write-Host "`n==========================================================" -ForegroundColor Cyan
 Write-Host "  ✨ GHANA LAW COMPANION IS READY FOR INTERACTION!" -ForegroundColor Yellow
 Write-Host "  Open your browser and navigate to:" -ForegroundColor White
-Write-Host "  👉 http://localhost:3000" -ForegroundColor Green -NoNewline
-Write-Host " (or http://127.0.0.1:3000)" -ForegroundColor Gray
+Write-Host "  👉 http://localhost:$port" -ForegroundColor Green -NoNewline
+Write-Host " (or http://127.0.0.1:$port)" -ForegroundColor Gray
 Write-Host "  Press Ctrl+C in this terminal when finished to stop." -ForegroundColor Gray
 Write-Host "==========================================================" -ForegroundColor Cyan
 

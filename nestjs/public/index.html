@@ -31,7 +31,7 @@
             <p class="brand-subtitle">1992 Constitution of Ghana</p>
           </div>
         </div>
-        <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Close Chapters">✕</button>
+        <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Close Information">✕</button>
       </div>
 
       <div class="sidebar-meta-card">
@@ -53,21 +53,6 @@
         </div>
       </div>
 
-      <div class="sidebar-section-title">
-        <span>Constitutional Chapters (26)</span>
-        <span class="chapter-count-pill" id="activeFilterBadge">All</span>
-      </div>
-
-      <div class="chapter-list" id="chapterList">
-        <!-- Dynamically populated chapters -->
-      </div>
-
-      <div class="sidebar-footer">
-        <div class="status-indicator-box">
-          <span class="status-dot status-checking" id="statusDot"></span>
-          <span class="status-text" id="statusText">Connecting to BFF...</span>
-        </div>
-      </div>
     </aside>
 
     <!-- Main Workspace -->
@@ -75,14 +60,18 @@
       
       <!-- Top Bar -->
       <header class="topbar">
-        <button class="sidebar-toggle-btn mobile-only" id="openSidebarBtn" aria-label="Toggle Chapters">
-          <span>☰</span> Chapters
+        <button class="sidebar-toggle-btn mobile-only" id="openSidebarBtn" aria-label="Toggle Information">
+          <span>☰</span> Info
         </button>
         <div class="topbar-center">
           <span class="topbar-tag">Verified Constitutional RAG</span>
           <span class="topbar-subtag">Republic of Ghana</span>
         </div>
         <div class="topbar-right">
+          <div class="status-indicator-box">
+            <span class="status-dot status-checking" id="statusDot"></span>
+            <span class="status-text" id="statusText">Connecting to BFF...</span>
+          </div>
           <button class="btn-text" id="helpModalBtn">
             <span>ℹ️</span> About & Usage
           </button>
