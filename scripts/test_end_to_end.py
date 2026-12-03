@@ -62,8 +62,6 @@ def run_tests() -> int:
         fastapi_cmd = [
             "uv",
             "run",
-            "python",
-            "-m",
             "uvicorn",
             "src.api.main:app",
             "--host",
