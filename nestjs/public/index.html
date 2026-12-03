@@ -20,20 +20,69 @@
 
   <!-- Main Application Wrapper -->
   <div class="app-layout">
+    
+    <!-- Left Navigation / Chapter Explorer -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon">⚖️</div>
+          <div>
+            <h1 class="brand-title">Ghana Law Companion</h1>
+            <p class="brand-subtitle">1992 Constitution of Ghana</p>
+          </div>
+        </div>
+        <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Close Chapters">✕</button>
+      </div>
+
+      <div class="sidebar-meta-card">
+        <div class="meta-row">
+          <span class="meta-label">Source Edition</span>
+          <span class="meta-value">1992 (Rev. 1996)</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Indexed Scope</span>
+          <span class="meta-value">348 Clauses</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Embeddings</span>
+          <span class="meta-value">BAAI/bge-base-en</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Grounding</span>
+          <span class="meta-value badge-verified">Strict Citation Guard</span>
+        </div>
+      </div>
+
+      <div class="sidebar-section-title">
+        <span>Constitutional Chapters (26)</span>
+        <span class="chapter-count-pill" id="activeFilterBadge">All</span>
+      </div>
+
+      <div class="chapter-list" id="chapterList">
+        <!-- Dynamically populated chapters -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-indicator-box">
+          <span class="status-dot status-checking" id="statusDot"></span>
+          <span class="status-text" id="statusText">Connecting to BFF...</span>
+        </div>
+      </div>
+    </aside>
+
     <!-- Main Workspace -->
     <main class="main-content">
       
       <!-- Top Bar -->
       <header class="topbar">
+        <button class="sidebar-toggle-btn mobile-only" id="openSidebarBtn" aria-label="Toggle Chapters">
+          <span>☰</span> Chapters
+        </button>
         <div class="topbar-center">
           <span class="topbar-tag">Verified Constitutional RAG</span>
           <span class="topbar-subtag">Republic of Ghana</span>
         </div>
         <div class="topbar-right">
-          <div class="status-indicator-box">
-            <span class="status-dot status-checking" id="statusDot"></span>
-            <span class="status-text" id="statusText">Connecting to BFF...</span>
-          </div>
           <button class="btn-text" id="helpModalBtn">
             <span>ℹ️</span> About & Usage
           </button>
