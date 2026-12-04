@@ -483,7 +483,11 @@ async function handleSubmit(e) {
     }
 
     currentResponseData = data;
-    await renderResults(data);
+    if (queryInput.value.trim() === query) {
+      queryInput.value = "";
+      queryInput.focus();
+    }
+    await renderResults(data, query);
   } catch (error) {
     showError(
       "Query Execution Error",
@@ -510,7 +514,7 @@ function updateLoadingStep(stepMsg) {
 }
 
 // Render Results View
-async function renderResults(data) {
+async function renderResults(data, submittedQuery) {
   resultsSection.classList.remove("hidden");
   answerCard.classList.remove("hidden");
 
@@ -552,7 +556,7 @@ async function renderResults(data) {
       : data.history;
   } else {
     currentConversationMessages.push(
-      { role: "user", content: queryInput.value.trim(), citations: [] },
+      { role: "user", content: submittedQuery, citations: [] },
       { role: "assistant", content: rawAnswer, citations },
     );
   }
