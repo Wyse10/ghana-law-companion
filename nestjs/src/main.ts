@@ -5,8 +5,8 @@ import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 
-// Automatically load project root .env if API_KEY is not already in environment
-if (!process.env.API_KEY) {
+// Load unset local settings without overriding values provided by the runtime.
+{
   const rootEnv = resolve(__dirname, "../../.env");
   if (existsSync(rootEnv) && typeof process.loadEnvFile === "function") {
     try {
@@ -28,6 +28,7 @@ if (!process.env.API_KEY) {
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set("trust proxy", 1);
   app.setGlobalPrefix("api");
   app.useGlobalPipes(
     new ValidationPipe({

@@ -16,6 +16,8 @@ exports.QueryController = exports.QueryDto = void 0;
 const common_1 = require("@nestjs/common");
 const class_validator_1 = require("class-validator");
 const query_service_1 = require("./query.service");
+const auth_guard_1 = require("./auth/auth.guard");
+const auth_service_1 = require("./auth/auth.service");
 class QueryDto {
     query;
     chapter;
@@ -42,13 +44,24 @@ __decorate([
 ], QueryDto.prototype, "session_id", void 0);
 let QueryController = class QueryController {
     queryService;
-    constructor(queryService) {
+    authService;
+    constructor(queryService, authService) {
         this.queryService = queryService;
+        this.authService = authService;
     }
-    query(request) {
-        return this.queryService.forward(request);
+    async query(request, authenticatedRequest) {
+        await this.authService.assertConversationOwner(authenticatedRequest.user.id, request.session_id);
+        const result = await this.queryService.forward(request);
+        if (result &&
+            typeof result === "object" &&
+            "session_id" in result &&
+            typeof result.session_id === "string") {
+            await this.authService.claimConversation(authenticatedRequest.user.id, result.session_id);
+        }
+        return result;
     }
-    clearSession(sessionId) {
+    async clearSession(sessionId, authenticatedRequest) {
+        await this.authService.assertConversationOwner(authenticatedRequest.user.id, sessionId);
         return this.queryService.clearSession(sessionId);
     }
 };
@@ -57,19 +70,23 @@ __decorate([
     (0, common_1.Post)("query"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [QueryDto]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:paramtypes", [QueryDto, Object]),
+    __metadata("design:returntype", Promise)
 ], QueryController.prototype, "query", null);
 __decorate([
     (0, common_1.Delete)("session/:sessionId"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Param)("sessionId")),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
 ], QueryController.prototype, "clearSession", null);
 exports.QueryController = QueryController = __decorate([
     (0, common_1.Controller)(),
-    __metadata("design:paramtypes", [query_service_1.QueryService])
+    (0, common_1.UseGuards)(auth_guard_1.SessionGuard),
+    __metadata("design:paramtypes", [query_service_1.QueryService,
+        auth_service_1.AuthService])
 ], QueryController);

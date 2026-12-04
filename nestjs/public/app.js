@@ -37,6 +37,9 @@ let selectedChapterFilter = "";
 let currentResponseData = null;
 let currentSessionId = null;
 let sessionTurnCount = 0;
+let currentUser = null;
+let passwordResetToken = null;
+let googleSignInEnabled = false;
 
 // DOM Elements
 const queryForm = document.getElementById("queryForm");
@@ -74,6 +77,27 @@ const sidebar = document.getElementById("sidebar");
 const openSidebarBtn = document.getElementById("openSidebarBtn");
 const closeSidebarBtn = document.getElementById("closeSidebarBtn");
 
+const authModal = document.getElementById("authModal");
+const authOpenBtn = document.getElementById("authOpenBtn");
+const accountMenu = document.getElementById("accountMenu");
+const accountEmail = document.getElementById("accountEmail");
+const logoutBtn = document.getElementById("logoutBtn");
+const closeAuthBtn = document.getElementById("closeAuthBtn");
+const authForm = document.getElementById("authForm");
+const authTitle = document.getElementById("authTitle");
+const authDescription = document.getElementById("authDescription");
+const authMessage = document.getElementById("authMessage");
+const authEmailField = document.getElementById("authEmailField");
+const authPasswordField = document.getElementById("authPasswordField");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const googleSignInBtn = document.getElementById("googleSignInBtn");
+const createAccountBtn = document.getElementById("createAccountBtn");
+const loginLinkBtn = document.getElementById("loginLinkBtn");
+const resendVerificationBtn = document.getElementById("resendVerificationBtn");
+const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+
 const helpModal = document.getElementById("helpModal");
 const helpModalBtn = document.getElementById("helpModalBtn");
 const closeHelpBtn = document.getElementById("closeHelpBtn");
@@ -83,8 +107,168 @@ const confirmHelpBtn = document.getElementById("confirmHelpBtn");
 document.addEventListener("DOMContentLoaded", () => {
   populateChapterSelect();
   checkBackendHealth();
+  initializeAuth();
   attachEventListeners();
 });
+
+async function initializeAuth() {
+  try {
+    const response = await fetch("/api/auth/me");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "Unable to check sign-in status.");
+    currentUser = data.user;
+    updateAuthUI();
+  } catch {
+    currentUser = null;
+    updateAuthUI();
+  }
+  try {
+    const response = await fetch("/api/auth/options");
+    const data = await response.json();
+    googleSignInEnabled = response.ok && data.googleSignInEnabled === true;
+  } catch {
+    googleSignInEnabled = false;
+  }
+  googleSignInBtn.classList.toggle("hidden", !googleSignInEnabled);
+
+  const params = new URLSearchParams(window.location.search);
+  const verificationToken = params.get("verify");
+  passwordResetToken = params.get("reset");
+  const googleError = params.get("auth_error") === "google";
+  if (verificationToken) {
+    try {
+      const data = await authRequest("/api/auth/verification/confirm", {
+        token: verificationToken,
+      });
+      openAuthModal("login", data.message);
+    } catch (error) {
+      openAuthModal("login", error.message);
+    }
+    params.delete("verify");
+  } else if (passwordResetToken) {
+    openAuthModal("reset-confirm");
+    params.delete("reset");
+  } else if (googleError) {
+    openAuthModal("login", "Google sign-in could not be completed. Please try again.");
+    params.delete("auth_error");
+  }
+  if (verificationToken || passwordResetToken || googleError) {
+    const query = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+}
+
+function updateAuthUI() {
+  const signedIn = Boolean(currentUser);
+  authOpenBtn.classList.toggle("hidden", signedIn);
+  accountMenu.classList.toggle("hidden", !signedIn);
+  if (signedIn) {
+    accountEmail.textContent = currentUser.email;
+  }
+}
+
+function openAuthModal(mode = "login", message = "") {
+  setAuthMode(mode);
+  authModal.classList.remove("hidden");
+  showAuthMessage(message);
+}
+
+function setAuthMode(mode) {
+  const modes = {
+    login: ["Sign in", "Sign in to ask questions and access your conversations.", "Sign in"],
+    register: ["Create account", "Create an account to start researching the Constitution.", "Create account"],
+    resend: ["Verify your email", "Enter your email and we’ll resend the verification link if needed.", "Resend email"],
+    reset: ["Reset password", "Enter your email and we’ll send a password reset link if an account exists.", "Send reset link"],
+    "reset-confirm": ["Choose a new password", "Set a new password for your account.", "Update password"],
+  };
+  const [title, description, buttonLabel] = modes[mode] || modes.login;
+  authForm.dataset.mode = mode;
+  authTitle.textContent = title;
+  authDescription.textContent = description;
+  authSubmitBtn.textContent = buttonLabel;
+
+  const needsEmail = mode !== "reset-confirm";
+  const needsPassword = mode === "login" || mode === "register" || mode === "reset-confirm";
+  authEmailField.classList.toggle("hidden", !needsEmail);
+  authPasswordField.classList.toggle("hidden", !needsPassword);
+  authEmail.required = needsEmail;
+  authPassword.required = needsPassword;
+  authPassword.autocomplete = mode === "login" ? "current-password" : "new-password";
+  authPassword.minLength = mode === "login" ? 1 : 12;
+
+  googleSignInBtn.classList.toggle(
+    "hidden",
+    !googleSignInEnabled || (mode !== "login" && mode !== "register"),
+  );
+  createAccountBtn.classList.toggle("hidden", mode !== "login");
+  loginLinkBtn.classList.toggle("hidden", mode === "login");
+  resendVerificationBtn.classList.toggle("hidden", mode !== "login" && mode !== "register");
+  forgotPasswordBtn.classList.toggle("hidden", mode !== "login");
+  showAuthMessage("");
+}
+
+function showAuthMessage(message) {
+  authMessage.textContent = message;
+  authMessage.classList.toggle("hidden", !message);
+}
+
+async function authRequest(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.message || data.detail || "The request could not be completed.");
+  }
+  return data;
+}
+
+async function submitAuthForm(event) {
+  event.preventDefault();
+  const mode = authForm.dataset.mode;
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+  authSubmitBtn.disabled = true;
+  try {
+    if (mode === "login") {
+      const data = await authRequest("/api/auth/login", { email, password });
+      currentUser = data.user;
+      updateAuthUI();
+      authModal.classList.add("hidden");
+      showToast("Signed in.");
+      return;
+    }
+
+    let path;
+    let body;
+    if (mode === "register") {
+      path = "/api/auth/register";
+      body = { email, password };
+    } else if (mode === "resend") {
+      path = "/api/auth/verification/resend";
+      body = { email };
+    } else if (mode === "reset") {
+      path = "/api/auth/password-reset/request";
+      body = { email };
+    } else {
+      path = "/api/auth/password-reset/confirm";
+      body = { token: passwordResetToken, password };
+    }
+    const data = await authRequest(path, body);
+    showAuthMessage(data.message);
+    if (mode === "reset-confirm") {
+      passwordResetToken = null;
+      setAuthMode("login");
+      showAuthMessage(data.message);
+    }
+  } catch (error) {
+    showAuthMessage(error.message || "The request could not be completed.");
+  } finally {
+    authSubmitBtn.disabled = false;
+  }
+}
 
 // Populate Chapter dropdown in search bar
 function populateChapterSelect() {
@@ -152,6 +336,33 @@ function setHealthStatus(isOnline, message) {
 function attachEventListeners() {
   // Query submission
   queryForm.addEventListener("submit", handleSubmit);
+  authOpenBtn.addEventListener("click", () => openAuthModal("login"));
+  authForm.addEventListener("submit", submitAuthForm);
+  closeAuthBtn.addEventListener("click", () => authModal.classList.add("hidden"));
+  authModal.addEventListener("click", (event) => {
+    if (event.target === authModal) authModal.classList.add("hidden");
+  });
+  googleSignInBtn.addEventListener("click", () => {
+    window.location.assign("/api/auth/google");
+  });
+  createAccountBtn.addEventListener("click", () => setAuthMode("register"));
+  loginLinkBtn.addEventListener("click", () => setAuthMode("login"));
+  resendVerificationBtn.addEventListener("click", () => setAuthMode("resend"));
+  forgotPasswordBtn.addEventListener("click", () => setAuthMode("reset"));
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      currentUser = null;
+      currentSessionId = null;
+      sessionTurnCount = 0;
+      updateAuthUI();
+      updateConversationUI();
+      resultsSection.classList.add("hidden");
+      showToast("Signed out.");
+    } catch (error) {
+      showError("Sign Out Failed", error.message || "Unable to sign out.");
+    }
+  });
 
   // Keyboard shortcut Ctrl+Enter / Cmd+Enter
   queryInput.addEventListener("keydown", (e) => {
@@ -206,6 +417,7 @@ function attachEventListeners() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       helpModal.classList.add("hidden");
+      authModal.classList.add("hidden");
       sidebar.classList.remove("open");
     }
   });
@@ -216,6 +428,10 @@ async function handleSubmit(e) {
   e.preventDefault();
   const query = queryInput.value.trim();
   if (!query) return;
+  if (!currentUser) {
+    openAuthModal("login", "Sign in or create an account to ask a question.");
+    return;
+  }
 
   hideError();
   setLoading(true);
@@ -241,6 +457,11 @@ async function handleSubmit(e) {
     const data = await response.json();
 
     if (!response.ok) {
+      if (response.status === 401) {
+        currentUser = null;
+        updateAuthUI();
+        openAuthModal("login", "Your session expired. Sign in again to continue.");
+      }
       let detailMsg = "An unexpected error occurred.";
       if (typeof data.detail === "string") {
         detailMsg = data.detail;

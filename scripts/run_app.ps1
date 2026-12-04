@@ -56,6 +56,11 @@ Write-Host "==========================================================" -Foregro
 
 try {
     Set-Location $nestjsDir
+    Write-Host "`nBuilding NestJS BFF..." -ForegroundColor Green
+    npm run build
+    if ($LASTEXITCODE -ne 0) {
+        throw "NestJS build failed."
+    }
     node dist/main.js
 } finally {
     Write-Host "`nStopping FastAPI background process..." -ForegroundColor Yellow

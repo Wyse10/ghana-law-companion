@@ -75,11 +75,23 @@ services:
     environment:
       FASTAPI_URL: http://api:8000
       API_KEY: ${API_KEY:?Set API_KEY for NestJS BFF}
+      AUTH_DATABASE_URL: postgresql://${POSTGRES_USER:-ghana_law}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-ghana_law}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       PORT: "3000"
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       api:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:

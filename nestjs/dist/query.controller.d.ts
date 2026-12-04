@@ -1,4 +1,6 @@
 import { QueryRequest, QueryService } from "./query.service";
+import { AuthenticatedRequest } from "./auth/auth.guard";
+import { AuthService } from "./auth/auth.service";
 export declare class QueryDto implements QueryRequest {
     query: string;
     chapter?: string | null;
@@ -6,7 +8,8 @@ export declare class QueryDto implements QueryRequest {
 }
 export declare class QueryController {
     private readonly queryService;
-    constructor(queryService: QueryService);
-    query(request: QueryDto): Promise<unknown>;
-    clearSession(sessionId: string): Promise<unknown>;
+    private readonly authService;
+    constructor(queryService: QueryService, authService: AuthService);
+    query(request: QueryDto, authenticatedRequest: AuthenticatedRequest): Promise<unknown>;
+    clearSession(sessionId: string, authenticatedRequest: AuthenticatedRequest): Promise<unknown>;
 }

@@ -100,6 +100,7 @@ evaluation and internal library callers.
 The modern, responsive user-facing client is served directly by the NestJS
 gateway in `nestjs/`. It features:
 - Interactive constitutional search with live query suggestions and keyboard shortcuts (`Ctrl+Enter`).
+- Email/password accounts, Google sign-in, email verification, and password reset.
 - Constitutional Chapter Explorer (all 26 chapters with instant filtering).
 - Verified citation badges that highlight and scroll to matching source clauses.
 - Structured constitutional analysis with direct findings, formatted clauses, and retrieval timing metrics.
@@ -109,10 +110,25 @@ gateway in `nestjs/`. It features:
 To start both the FastAPI core engine and the NestJS client in one command:
 
 ```powershell
+docker compose up -d postgres
 .\scripts\run_app.ps1
 ```
 
 Then open your browser to **http://localhost:3000**.
+
+User accounts are stored in the Compose PostgreSQL database. The NestJS service
+creates the required account, session, verification-token, and conversation
+ownership tables on startup. Set `AUTH_DATABASE_URL` in `.env` if the local
+PostgreSQL credentials or address differ from the Compose defaults.
+
+Email signup, verification, and password reset require an SMTP server. Configure
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and
+`SMTP_FROM` in `.env`. Google sign-in requires `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`; register
+`http://localhost:3000/api/auth/google/callback` as an authorized redirect URI.
+Set `APP_ORIGIN` to the exact browser origin when using a different host or port,
+for example `http://localhost:3002`. These credentials are used by NestJS only;
+the FastAPI API key remains private between the backend services.
 
 ### Running end-to-end integration tests
 
@@ -222,15 +238,24 @@ Use the production override to fail fast when required secrets are missing:
 $env:POSTGRES_DB = "ghana_law"
 $env:POSTGRES_USER = "ghana_law"
 $env:POSTGRES_PASSWORD = "<managed database password>"
+$env:AUTH_DATABASE_URL = "postgresql://<user>:<password>@<managed-host>:5432/<database>"
+$env:APP_ORIGIN = "https://law.example.com"
+$env:GOOGLE_CLIENT_ID = "<Google OAuth client ID>"
+$env:GOOGLE_CLIENT_SECRET = "<Google OAuth client secret>"
+$env:SMTP_HOST = "<SMTP host>"
+$env:SMTP_USER = "<SMTP username>"
+$env:SMTP_PASSWORD = "<SMTP password>"
+$env:SMTP_FROM = "Ghana Law Companion <noreply@example.com>"
 $env:DATABASE_URL = "postgresql+psycopg://<user>:<password>@<managed-host>:5432/<database>"
 docker compose -f docker-compose.yml -f docker-compose.production.yml config --quiet
 docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
 ```
 
-For managed PostgreSQL, point `DATABASE_URL` at the managed service and omit
-the local PostgreSQL service from the deployment. Never paste secret values
-into shell history or CI logs; inject them through the hosting platform's
-secret store.
+For managed PostgreSQL, point both `DATABASE_URL` and `AUTH_DATABASE_URL` at
+the managed service and omit the local PostgreSQL service from the deployment.
+URL-encode special characters in database credentials. Never paste secret
+values into shell history or CI logs; inject them through the hosting
+platform's secret store.
 
 For a TLS edge proxy, set a DNS record for the API host, then start the
 optional Caddy profile:

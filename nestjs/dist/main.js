@@ -5,7 +5,7 @@ const path_1 = require("path");
 const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
 const app_module_1 = require("./app.module");
-if (!process.env.API_KEY) {
+{
     const rootEnv = (0, path_1.resolve)(__dirname, "../../.env");
     if ((0, fs_1.existsSync)(rootEnv) && typeof process.loadEnvFile === "function") {
         try {
@@ -27,6 +27,7 @@ if (!process.env.API_KEY) {
 }
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    app.set("trust proxy", 1);
     app.setGlobalPrefix("api");
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true,

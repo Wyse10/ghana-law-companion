@@ -6,6 +6,8 @@ import {
   HttpStatus,
   Param,
   Post,
+  Req,
+  UseGuards,
 } from "@nestjs/common";
 import {
   IsOptional,
@@ -14,6 +16,11 @@ import {
   MinLength,
 } from "class-validator";
 import { QueryRequest, QueryService } from "./query.service";
+import {
+  AuthenticatedRequest,
+  SessionGuard,
+} from "./auth/auth.guard";
+import { AuthService } from "./auth/auth.service";
 
 export class QueryDto implements QueryRequest {
   @IsString()
@@ -33,18 +40,48 @@ export class QueryDto implements QueryRequest {
 }
 
 @Controller()
+@UseGuards(SessionGuard)
 export class QueryController {
-  constructor(private readonly queryService: QueryService) {}
+  constructor(
+    private readonly queryService: QueryService,
+    private readonly authService: AuthService,
+  ) {}
 
   @Post("query")
   @HttpCode(HttpStatus.OK)
-  query(@Body() request: QueryDto) {
-    return this.queryService.forward(request);
+  async query(
+    @Body() request: QueryDto,
+    @Req() authenticatedRequest: AuthenticatedRequest,
+  ) {
+    await this.authService.assertConversationOwner(
+      authenticatedRequest.user.id,
+      request.session_id,
+    );
+    const result = await this.queryService.forward(request);
+    if (
+      result &&
+      typeof result === "object" &&
+      "session_id" in result &&
+      typeof result.session_id === "string"
+    ) {
+      await this.authService.claimConversation(
+        authenticatedRequest.user.id,
+        result.session_id,
+      );
+    }
+    return result;
   }
 
   @Delete("session/:sessionId")
   @HttpCode(HttpStatus.OK)
-  clearSession(@Param("sessionId") sessionId: string) {
+  async clearSession(
+    @Param("sessionId") sessionId: string,
+    @Req() authenticatedRequest: AuthenticatedRequest,
+  ) {
+    await this.authService.assertConversationOwner(
+      authenticatedRequest.user.id,
+      sessionId,
+    );
     return this.queryService.clearSession(sessionId);
   }
 }

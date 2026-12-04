@@ -250,6 +250,22 @@ html, body {
   font-size: 12px;
 }
 
+.topbar-right,
+.account-menu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-email {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbar-right {
   display: flex;
   align-items: center;
@@ -1036,6 +1052,91 @@ html, body {
   width: 90%;
   padding: 24px 28px;
   box-shadow: var(--shadow-lg);
+}
+
+.auth-card {
+  max-width: 440px;
+}
+
+.auth-description {
+  margin-bottom: 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.auth-message {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--blue-primary);
+  border-radius: var(--radius-sm);
+  background: var(--blue-subtle);
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.auth-form,
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-form {
+  gap: 14px;
+}
+
+.auth-form label {
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.auth-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font: inherit;
+}
+
+.auth-form input:focus {
+  border-color: var(--gold-primary);
+  outline: 2px solid var(--gold-subtle);
+}
+
+.auth-help {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.auth-submit {
+  justify-content: center;
+  width: 100%;
+}
+
+.google-signin-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+
+.google-signin-btn:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-top: 10px;
 }
 
 .modal-header {

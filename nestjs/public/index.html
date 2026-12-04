@@ -72,6 +72,11 @@
             <span class="status-dot status-checking" id="statusDot"></span>
             <span class="status-text" id="statusText">Connecting to BFF...</span>
           </div>
+          <button class="btn-text" id="authOpenBtn" type="button">Sign in</button>
+          <div class="account-menu hidden" id="accountMenu">
+            <span class="account-email" id="accountEmail"></span>
+            <button class="btn-text" id="logoutBtn" type="button">Sign out</button>
+          </div>
           <button class="btn-text" id="helpModalBtn">
             <span>ℹ️</span> About & Usage
           </button>
@@ -245,6 +250,37 @@
 
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast">Message copied!</div>
+
+  <!-- Account Modal -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="authTitle">Sign in</h3>
+        <button class="icon-btn" id="closeAuthBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="auth-description" id="authDescription"></p>
+      <div class="auth-message hidden" id="authMessage" role="status" aria-live="polite"></div>
+      <form class="auth-form" id="authForm">
+        <label id="authEmailField">
+          Email
+          <input id="authEmail" type="email" autocomplete="email" maxlength="320" required />
+        </label>
+        <label id="authPasswordField">
+          Password
+          <input id="authPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" />
+          <span class="auth-help">Use at least 12 characters.</span>
+        </label>
+        <button class="btn-primary auth-submit" id="authSubmitBtn" type="submit">Sign in</button>
+      </form>
+      <button class="google-signin-btn" id="googleSignInBtn" type="button">Continue with Google</button>
+      <div class="auth-links">
+        <button class="btn-text" id="createAccountBtn" data-auth-mode="register" type="button">Create an account</button>
+        <button class="btn-text hidden" id="loginLinkBtn" data-auth-mode="login" type="button">Back to sign in</button>
+        <button class="btn-text" id="resendVerificationBtn" data-auth-mode="resend" type="button">Resend verification email</button>
+        <button class="btn-text" id="forgotPasswordBtn" data-auth-mode="reset" type="button">Forgot password?</button>
+      </div>
+    </div>
+  </div>
 
   <!-- About / Help Modal -->
   <div class="modal-backdrop hidden" id="helpModal">
