@@ -28,6 +28,11 @@ class QueryAPIRequest(BaseModel):
         default=None,
         description="Optional explicit conversation history for this session.",
     )
+    summary: str | None = Field(
+        default=None,
+        max_length=12_000,
+        description="Rolling summary of older messages in this conversation.",
+    )
 
     @field_validator("query")
     @classmethod
@@ -64,6 +69,7 @@ class QueryAPIResponse(BaseModel):
     sources: list[QuerySource]
     timing: QueryTiming
     history: list[ChatMessage] = Field(default_factory=list, description="Conversation history for this session")
+    summary: str = Field(default="", description="Rolling summary of older conversation turns.")
     disclaimer: str = (
         "This is legal information, not legal advice. Consult a qualified "
         "Ghanaian lawyer for advice about your situation."

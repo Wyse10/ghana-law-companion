@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 import time
 from threading import Lock
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -32,6 +32,7 @@ class ConversationSession:
         self.created_at: float = time.time()
         self.updated_at: float = time.time()
         self.messages: list[ChatMessage] = []
+        self.summary = ""
 
     def add_user_message(self, content: str) -> ChatMessage:
         msg = ChatMessage(role="user", content=content, timestamp=time.time())
@@ -120,6 +121,67 @@ class ConversationMemory:
                 for m in session.messages
             ]
 
+    def get_summary(self, session_id: str) -> str:
+        with self._lock:
+            session = self._sessions.get(session_id)
+            return session.summary if session else ""
+
+    def set_summary(self, session_id: str, summary: str) -> None:
+        with self._lock:
+            session = self._sessions.setdefault(
+                session_id, ConversationSession(session_id)
+            )
+            session.summary = summary.strip()
+
+    def compact_history(
+        self,
+        session_id: str,
+        summarize: Callable[[str, list[dict[str, Any]]], str],
+        max_chars: int = 6_000,
+        recent_turns: int = 3,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Summarize older turns while preserving a recent verbatim buffer."""
+        if max_chars < 1:
+            raise ValueError("max_chars must be at least 1")
+        if recent_turns < 1:
+            raise ValueError("recent_turns must be at least 1")
+
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if not session:
+                return "", []
+            summary = session.summary
+            messages = list(session.messages)
+
+        total_chars = len(summary) + sum(
+            len(message.content) + sum(map(len, message.citations))
+            for message in messages
+        )
+        recent_count = recent_turns * 2
+        older_messages = messages[:-recent_count]
+        if total_chars <= max_chars or not older_messages:
+            return summary, [message.model_dump(mode="json") for message in messages]
+
+        older_dicts = [message.model_dump(mode="json") for message in older_messages]
+        updated_summary = summarize(summary, older_dicts).strip()
+        if not updated_summary:
+            raise RuntimeError("The conversation summary was empty.")
+
+        recent_messages = messages[-recent_count:]
+        with self._lock:
+            session = self._sessions[session_id]
+            if session.messages != messages:
+                raise RuntimeError(
+                    "Conversation changed while its summary was being generated."
+                )
+            session.summary = updated_summary
+            session.messages = recent_messages
+            session.updated_at = time.time()
+
+        return updated_summary, [
+            message.model_dump(mode="json") for message in recent_messages
+        ]
+
     def add_turn(
         self,
         session_id: str,
@@ -171,11 +233,14 @@ class ConversationMemory:
         """
         with self._lock:
             session = self._sessions.get(session_id)
-            if not session or not session.messages:
+            if not session:
                 return current_query
 
             recent_queries = session.get_recent_user_queries(count=2)
             citations = session.get_citations()
+            summary = session.summary
+            if not recent_queries and not summary:
+                return current_query
 
         # Check if the query is anaphoric or brief (needs context)
         is_contextual = bool(
@@ -192,6 +257,8 @@ class ConversationMemory:
 
         # Combine prior query keywords and known citations with current query
         context_parts = []
+        if summary:
+            context_parts.append(summary)
         if recent_queries:
             # Clean last user query
             last_q = recent_queries[-1]

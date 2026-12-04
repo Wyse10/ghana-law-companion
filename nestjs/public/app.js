@@ -37,6 +37,7 @@ let selectedChapterFilter = "";
 let currentResponseData = null;
 let currentSessionId = null;
 let sessionTurnCount = 0;
+let currentConversationMessages = [];
 let currentUser = null;
 let passwordResetToken = null;
 let googleSignInEnabled = false;
@@ -51,6 +52,10 @@ const suggestionsContainer = document.getElementById("suggestionsContainer");
 const conversationIndicator = document.getElementById("conversationIndicator");
 const conversationTurnCount = document.getElementById("conversationTurnCount");
 const resetSessionBtn = document.getElementById("resetSessionBtn");
+const newChatBtn = document.getElementById("newChatBtn");
+const sessionList = document.getElementById("sessionList");
+const conversationTranscript = document.getElementById("conversationTranscript");
+const answerCard = document.getElementById("answerCard");
 
 const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
@@ -156,6 +161,7 @@ async function initializeAuth() {
     const query = params.toString();
     window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }
+  if (currentUser) await loadSessions();
 }
 
 function updateAuthUI() {
@@ -236,6 +242,7 @@ async function submitAuthForm(event) {
       const data = await authRequest("/api/auth/login", { email, password });
       currentUser = data.user;
       updateAuthUI();
+      await loadSessions();
       authModal.classList.add("hidden");
       showToast("Signed in.");
       return;
@@ -355,8 +362,11 @@ function attachEventListeners() {
       currentUser = null;
       currentSessionId = null;
       sessionTurnCount = 0;
+      currentConversationMessages = [];
       updateAuthUI();
       updateConversationUI();
+      clearConversationView();
+      renderSessionList([]);
       resultsSection.classList.add("hidden");
       showToast("Signed out.");
     } catch (error) {
@@ -379,8 +389,9 @@ function attachEventListeners() {
 
   // Reset conversation button
   if (resetSessionBtn) {
-    resetSessionBtn.addEventListener("click", resetConversation);
+    resetSessionBtn.addEventListener("click", startNewChat);
   }
+  newChatBtn.addEventListener("click", startNewChat);
 
   // Clear button
   clearBtn.addEventListener("click", () => {
@@ -472,7 +483,7 @@ async function handleSubmit(e) {
     }
 
     currentResponseData = data;
-    renderResults(data);
+    await renderResults(data);
   } catch (error) {
     showError(
       "Query Execution Error",
@@ -499,8 +510,9 @@ function updateLoadingStep(stepMsg) {
 }
 
 // Render Results View
-function renderResults(data) {
+async function renderResults(data) {
   resultsSection.classList.remove("hidden");
+  answerCard.classList.remove("hidden");
 
   // Format and render answer in clear, highly readable format
   const answerObj = data.answer || {};
@@ -534,14 +546,55 @@ function renderResults(data) {
     currentSessionId = data.session_id;
   }
   if (Array.isArray(data.history)) {
-    sessionTurnCount = Math.floor(data.history.length / 2);
+    const newMessages = data.history.slice(-2);
+    currentConversationMessages = currentConversationMessages.length
+      ? [...currentConversationMessages, ...newMessages]
+      : data.history;
   } else {
-    sessionTurnCount++;
+    currentConversationMessages.push(
+      { role: "user", content: queryInput.value.trim(), citations: [] },
+      { role: "assistant", content: rawAnswer, citations },
+    );
   }
+  sessionTurnCount = currentConversationMessages.filter((message) => message.role === "user").length;
+  renderTranscript(currentConversationMessages.slice(0, -1));
   updateConversationUI();
+  await loadSessions();
 
   // Smooth scroll to results
   resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderTranscript(messages) {
+  conversationTranscript.replaceChildren();
+  conversationTranscript.classList.toggle("hidden", messages.length === 0);
+  messages.forEach((message) => {
+    const bubble = document.createElement("article");
+    const isAssistant = message.role === "assistant";
+    bubble.className = `chat-message ${isAssistant ? "chat-message-assistant" : "chat-message-user"}`;
+
+    const label = document.createElement("span");
+    label.className = "chat-message-label";
+    label.textContent = isAssistant ? "Ghana Law Companion" : "You";
+    bubble.appendChild(label);
+
+    const content = document.createElement("div");
+    content.className = "chat-message-content";
+    if (isAssistant) {
+      content.innerHTML = formatLegalText(message.content);
+    } else {
+      content.textContent = message.content;
+    }
+    bubble.appendChild(content);
+
+    if (isAssistant && message.citations && message.citations.length) {
+      const citationLine = document.createElement("div");
+      citationLine.className = "chat-message-citations";
+      citationLine.textContent = `Citations: ${message.citations.join(", ")}`;
+      bubble.appendChild(citationLine);
+    }
+    conversationTranscript.appendChild(bubble);
+  });
 }
 
 // Update UI to reflect multi-turn conversation status
@@ -558,21 +611,143 @@ function updateConversationUI() {
   }
 }
 
-// Reset conversational memory session
-async function resetConversation() {
-  if (currentSessionId) {
-    try {
-      await fetch(`/api/session/${encodeURIComponent(currentSessionId)}`, {
-        method: "DELETE",
-      });
-    } catch (_) {}
-  }
+function clearConversationView() {
+  conversationTranscript.replaceChildren();
+  conversationTranscript.classList.add("hidden");
+  answerCard.classList.remove("hidden");
+}
+
+async function startNewChat() {
   currentSessionId = null;
   sessionTurnCount = 0;
+  currentConversationMessages = [];
   updateConversationUI();
+  clearConversationView();
+  resultsSection.classList.add("hidden");
   queryInput.value = "";
   queryInput.focus();
-  showToast("Started fresh conversation.");
+  if (window.matchMedia("(max-width: 900px)").matches) {
+    sidebar.classList.remove("open");
+  }
+  await loadSessions();
+  showToast("New chat started. Your previous conversations are saved.");
+}
+
+async function fetchSessions() {
+  if (!currentUser) return [];
+  const response = await fetch("/api/sessions");
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.message || "Unable to load your conversations.");
+  }
+  return data;
+}
+
+async function loadSessions() {
+  try {
+    renderSessionList(await fetchSessions());
+  } catch (error) {
+    renderSessionList([], error.message || "Unable to load your conversations.");
+  }
+}
+
+function renderSessionList(sessions, errorMessage = "") {
+  sessionList.replaceChildren();
+  if (!currentUser) {
+    appendSessionListMessage("Sign in to save your conversations.");
+    return;
+  }
+  if (errorMessage) {
+    appendSessionListMessage(errorMessage);
+    return;
+  }
+  if (!sessions.length) {
+    appendSessionListMessage("Your conversations will appear here.");
+    return;
+  }
+
+  sessions.forEach((session) => {
+    const row = document.createElement("div");
+    row.className = `session-row${session.session_id === currentSessionId ? " active" : ""}`;
+
+    const openButton = document.createElement("button");
+    openButton.className = "session-open-btn";
+    openButton.type = "button";
+    openButton.textContent = session.title || "Previous conversation";
+    openButton.title = session.title || "Previous conversation";
+    openButton.addEventListener("click", () => openConversation(session.session_id));
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "session-delete-btn";
+    deleteButton.type = "button";
+    deleteButton.textContent = "×";
+    deleteButton.title = "Delete conversation";
+    deleteButton.setAttribute("aria-label", `Delete ${session.title || "conversation"}`);
+    deleteButton.addEventListener("click", () =>
+      deleteConversation(session.session_id, session.title || "this conversation"),
+    );
+
+    row.append(openButton, deleteButton);
+    sessionList.appendChild(row);
+  });
+}
+
+function appendSessionListMessage(message) {
+  const empty = document.createElement("p");
+  empty.className = "session-list-empty";
+  empty.textContent = message;
+  sessionList.appendChild(empty);
+}
+
+async function openConversation(sessionId) {
+  try {
+    const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to open this conversation.");
+    }
+    currentSessionId = data.session_id;
+    currentConversationMessages = Array.isArray(data.messages) ? data.messages : [];
+    sessionTurnCount = currentConversationMessages.filter((message) => message.role === "user").length;
+    queryInput.value = "";
+    updateConversationUI();
+    renderTranscript(currentConversationMessages);
+    answerCard.classList.add("hidden");
+    resultsSection.classList.toggle("hidden", currentConversationMessages.length === 0);
+    await loadSessions();
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      sidebar.classList.remove("open");
+    }
+    resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    showError("Conversation Failed", error.message || "Unable to open this conversation.");
+  }
+}
+
+async function deleteConversation(sessionId, title) {
+  if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+
+  try {
+    const response = await fetch(`/api/session/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to delete this conversation.");
+    }
+    if (currentSessionId === sessionId) {
+      currentSessionId = null;
+      currentConversationMessages = [];
+      sessionTurnCount = 0;
+      updateConversationUI();
+      clearConversationView();
+      resultsSection.classList.add("hidden");
+    }
+    await loadSessions();
+    showToast("Conversation deleted.");
+  } catch (error) {
+    showError("Delete Failed", error.message || "Unable to delete this conversation.");
+  }
 }
 
 /**

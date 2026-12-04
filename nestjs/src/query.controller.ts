@@ -1,7 +1,9 @@
 import {
+  BadGatewayException,
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -20,7 +22,10 @@ import {
   AuthenticatedRequest,
   SessionGuard,
 } from "./auth/auth.guard";
-import { AuthService } from "./auth/auth.service";
+import {
+  AuthService,
+  ConversationMessage,
+} from "./auth/auth.service";
 
 export class QueryDto implements QueryRequest {
   @IsString()
@@ -57,19 +62,49 @@ export class QueryController {
       authenticatedRequest.user.id,
       request.session_id,
     );
-    const result = await this.queryService.forward(request);
-    if (
-      result &&
-      typeof result === "object" &&
-      "session_id" in result &&
-      typeof result.session_id === "string"
-    ) {
-      await this.authService.claimConversation(
-        authenticatedRequest.user.id,
-        result.session_id,
-      );
+    const conversation = request.session_id
+      ? await this.authService.getConversation(
+          authenticatedRequest.user.id,
+          request.session_id,
+        )
+      : undefined;
+    const messages = conversation?.context_history.length
+      ? conversation.context_history
+      : conversation?.messages.slice(-20);
+    const result = await this.queryService.forward({
+      ...request,
+      messages,
+      summary: conversation?.summary,
+    });
+    if (!isQueryResponse(result)) {
+      throw new BadGatewayException("The query service returned an invalid response.");
     }
+    await this.authService.saveConversation(
+      authenticatedRequest.user.id,
+      result.session_id,
+      request.query,
+      result.answer.answer,
+      result.answer.citations,
+      result.history,
+      result.summary,
+    );
     return result;
+  }
+
+  @Get("sessions")
+  listSessions(@Req() authenticatedRequest: AuthenticatedRequest) {
+    return this.authService.listConversations(authenticatedRequest.user.id);
+  }
+
+  @Get("sessions/:sessionId")
+  getSession(
+    @Param("sessionId") sessionId: string,
+    @Req() authenticatedRequest: AuthenticatedRequest,
+  ) {
+    return this.authService.getConversation(
+      authenticatedRequest.user.id,
+      sessionId,
+    );
   }
 
   @Delete("session/:sessionId")
@@ -82,6 +117,51 @@ export class QueryController {
       authenticatedRequest.user.id,
       sessionId,
     );
-    return this.queryService.clearSession(sessionId);
+    await this.queryService.clearSession(sessionId);
+    await this.authService.deleteConversation(
+      authenticatedRequest.user.id,
+      sessionId,
+    );
+    return { message: "Conversation deleted." };
   }
+}
+
+function isQueryResponse(
+  value: unknown,
+): value is {
+  session_id: string;
+  summary: string;
+  history: ConversationMessage[];
+  answer: { answer: string; citations: string[] };
+} {
+  if (!value || typeof value !== "object") return false;
+  const response = value as Record<string, unknown>;
+  if (
+    typeof response.session_id !== "string" ||
+    typeof response.summary !== "string" ||
+    !Array.isArray(response.history) ||
+    !response.history.every(isConversationMessage) ||
+    !response.answer ||
+    typeof response.answer !== "object"
+  ) {
+    return false;
+  }
+  const answer = response.answer as Record<string, unknown>;
+  return (
+    typeof answer.answer === "string" &&
+    Array.isArray(answer.citations) &&
+    answer.citations.every((citation) => typeof citation === "string")
+  );
+}
+
+function isConversationMessage(value: unknown): value is ConversationMessage {
+  if (!value || typeof value !== "object") return false;
+  const message = value as Record<string, unknown>;
+  return (
+    (message.role === "user" || message.role === "assistant") &&
+    typeof message.content === "string" &&
+    Array.isArray(message.citations) &&
+    message.citations.every((citation) => typeof citation === "string") &&
+    typeof message.timestamp === "number"
+  );
 }

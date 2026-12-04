@@ -9,6 +9,13 @@ export interface QueryRequest {
   query: string;
   chapter?: string | null;
   session_id?: string | null;
+  summary?: string | null;
+  messages?: {
+    role: "user" | "assistant";
+    content: string;
+    citations: string[];
+    timestamp: number;
+  }[];
 }
 
 @Injectable()
@@ -37,6 +44,8 @@ export class QueryService {
           query: request.query.trim(),
           chapter: request.chapter || null,
           session_id: request.session_id || null,
+          messages: request.messages || null,
+          summary: request.summary || null,
         }),
         signal: AbortSignal.timeout(65_000),
       });
@@ -72,8 +81,11 @@ export class QueryService {
           signal: AbortSignal.timeout(15_000),
         },
       );
-      return await response.json();
+      const payload: unknown = await response.json();
+      if (!response.ok) throw new BadGatewayException(payload);
+      return payload;
     } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
       throw new ServiceUnavailableException(
         "FastAPI is unavailable.",
         error instanceof Error ? error.message : undefined,

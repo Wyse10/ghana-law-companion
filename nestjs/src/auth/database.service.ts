@@ -46,8 +46,25 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       CREATE TABLE IF NOT EXISTS user_conversations (
         session_id TEXT PRIMARY KEY,
         user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        title TEXT NOT NULL DEFAULT 'New conversation',
+        history JSONB NOT NULL DEFAULT '[]'::jsonb,
+        context_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+        summary TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
+      ALTER TABLE user_conversations
+        ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT 'Previous conversation';
+      ALTER TABLE user_conversations
+        ADD COLUMN IF NOT EXISTS history JSONB NOT NULL DEFAULT '[]'::jsonb;
+      ALTER TABLE user_conversations
+        ADD COLUMN IF NOT EXISTS context_history JSONB NOT NULL DEFAULT '[]'::jsonb;
+      ALTER TABLE user_conversations
+        ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT '';
+      ALTER TABLE user_conversations
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+      CREATE INDEX IF NOT EXISTS user_conversations_user_updated_idx
+        ON user_conversations (user_id, updated_at DESC);
     `);
   }
 

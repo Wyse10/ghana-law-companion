@@ -17,6 +17,21 @@ export interface AuthUser {
   name: string | null;
 }
 
+export interface ConversationMessage {
+  role: "user" | "assistant";
+  content: string;
+  citations: string[];
+  timestamp: number;
+}
+
+export interface UserConversation {
+  session_id: string;
+  title: string;
+  created_at: Date;
+  updated_at: Date;
+  message_count: number;
+}
+
 interface AccountRow extends AuthUser {
   password_hash: string | null;
   google_subject: string | null;
@@ -279,13 +294,95 @@ export class AuthService {
     }
   }
 
-  async claimConversation(userId: string, sessionId: string): Promise<void> {
-    await this.database.query(
-      `INSERT INTO user_conversations (session_id, user_id)
-       VALUES ($1, $2) ON CONFLICT (session_id) DO NOTHING`,
+  async listConversations(userId: string): Promise<UserConversation[]> {
+    const result = await this.database.query<UserConversation>(
+      `SELECT session_id, title, created_at, updated_at,
+              jsonb_array_length(history) AS message_count
+       FROM user_conversations
+       WHERE user_id = $1 AND jsonb_array_length(history) > 0
+       ORDER BY updated_at DESC`,
+      [userId],
+    );
+    return result.rows;
+  }
+
+  async getConversation(
+    userId: string,
+    sessionId: string,
+  ): Promise<{
+    session_id: string;
+    title: string;
+    summary: string;
+    messages: ConversationMessage[];
+    context_history: ConversationMessage[];
+  }> {
+    const result = await this.database.query<{
+      session_id: string;
+      title: string;
+      summary: string;
+      history: ConversationMessage[];
+      context_history: ConversationMessage[];
+    }>(
+      `SELECT session_id, title, summary, history, context_history
+       FROM user_conversations
+       WHERE session_id = $1 AND user_id = $2`,
       [sessionId, userId],
     );
-    await this.assertConversationOwner(userId, sessionId);
+    const conversation = result.rows[0];
+    if (!conversation) throw new NotFoundException("Conversation not found.");
+    return {
+      session_id: conversation.session_id,
+      title: conversation.title,
+      summary: conversation.summary,
+      messages: conversation.history,
+      context_history: conversation.context_history,
+    };
+  }
+
+  async saveConversation(
+    userId: string,
+    sessionId: string,
+    query: string,
+    answer: string,
+    citations: string[],
+    contextHistory: ConversationMessage[],
+    summary: string,
+  ): Promise<void> {
+    const timestamp = Date.now() / 1000;
+    const newMessages: ConversationMessage[] = [
+      { role: "user", content: query, citations: [], timestamp },
+      { role: "assistant", content: answer, citations, timestamp },
+    ];
+    const result = await this.database.query(
+      `INSERT INTO user_conversations (
+        session_id, user_id, title, history, context_history, summary
+       )
+       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6)
+       ON CONFLICT (session_id) DO UPDATE
+       SET history = user_conversations.history || EXCLUDED.history,
+           context_history = EXCLUDED.context_history,
+           summary = EXCLUDED.summary,
+           updated_at = now()
+       WHERE user_conversations.user_id = EXCLUDED.user_id
+       RETURNING session_id`,
+      [
+        sessionId,
+        userId,
+        query.trim().slice(0, 100),
+        JSON.stringify(newMessages),
+        JSON.stringify(contextHistory),
+        summary,
+      ],
+    );
+    if (result.rowCount !== 1) throw new NotFoundException("Conversation not found.");
+  }
+
+  async deleteConversation(userId: string, sessionId: string): Promise<void> {
+    const result = await this.database.query(
+      "DELETE FROM user_conversations WHERE session_id = $1 AND user_id = $2",
+      [sessionId, userId],
+    );
+    if (result.rowCount !== 1) throw new NotFoundException("Conversation not found.");
   }
 
   private async upsertGoogleAccount(

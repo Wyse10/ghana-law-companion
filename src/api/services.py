@@ -4,7 +4,11 @@ from uuid import uuid4
 
 from src.api.memory import ConversationMemory, get_conversation_memory
 from src.api.schemas import QueryAPIRequest, QueryAPIResponse, QuerySource, QueryTiming
-from src.rag.generator import generate_legal_answer_structured, rerank_contexts
+from src.rag.generator import (
+    generate_legal_answer_structured,
+    rerank_contexts,
+    summarize_conversation,
+)
 from src.vectorstore.retriever import retrieve_relevant_context
 from src.vectorstore.store import LocalVectorStore
 
@@ -28,13 +32,18 @@ class RAGService:
         session_id = self.memory.get_or_create_session(request.session_id)
         if request.messages is not None:
             self.memory.set_history(session_id, request.messages)
-
-        history_dicts = self.memory.get_history_dicts(session_id)
+        if request.summary is not None:
+            self.memory.set_summary(session_id, request.summary)
+        summary, history_dicts = self.memory.compact_history(
+            session_id,
+            summarize=summarize_conversation,
+            recent_turns=2,
+        )
 
         # 2. Contextual retrieval for multi-turn follow-ups
         retrieval_started = perf_counter()
         retrieval_query = request.query
-        if history_dicts:
+        if history_dicts or summary:
             contextual_query = self.memory.build_contextual_query(
                 session_id, request.query
             )
@@ -79,6 +88,7 @@ class RAGService:
             query=request.query,
             contexts=contexts,
             history=history_dicts,
+            summary=summary,
         )
         generation_ms = (perf_counter() - generation_started) * 1000
 
@@ -105,6 +115,7 @@ class RAGService:
             answer=answer,
             sources=sources,
             history=updated_history,
+            summary=summary,
             timing=QueryTiming(
                 retrieval_ms=round(retrieval_ms, 2),
                 generation_ms=round(generation_ms, 2),

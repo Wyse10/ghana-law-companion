@@ -154,10 +154,25 @@ class FastAPITests(unittest.TestCase):
 
         with (
             patch("src.api.services.retrieve_relevant_context", return_value=[
-                {"text": "Article 8 text", "article_number": "8", "chapter_number": "3", "score": 0.9}
+                {
+                    "text": "Article 8 text",
+                    "article_number": "8",
+                    "chapter_number": "3",
+                    "score": 0.9,
+                    "metadata": {
+                        "chapter_number": "3",
+                        "chapter_title": "Citizenship",
+                        "article_number": "8",
+                        "article_title": "Citizenship",
+                        "page": 1,
+                        "cross_references": [],
+                        "source": "test.pdf",
+                    },
+                }
             ]),
             patch("src.api.services.generate_legal_answer_structured") as mock_gen,
             patch("src.api.main._get_rag_service", return_value=service),
+            patch("src.api.main.get_conversation_memory", return_value=memory),
         ):
             mock_gen.return_value = LegalAnswer(
                 answer="Under Article 8(1), dual citizenship is permitted.",
@@ -412,6 +427,111 @@ class ConversationMemoryTests(unittest.TestCase):
         self.assertTrue(cleared)
         self.assertEqual(len(memory.get_history(session_id)), 0)
 
+    def test_summary_compaction_keeps_the_latest_three_turns(self) -> None:
+        from src.api.memory import ConversationMemory
+
+        memory = ConversationMemory()
+        session_id = memory.get_or_create_session()
+        for index in range(10):
+            memory.add_turn(
+                session_id,
+                user_query=f"Question {index} " + ("u" * 400),
+                assistant_answer=f"Answer {index} " + ("a" * 400),
+                citations=[f"Article {index + 1}"],
+            )
+
+        summarized = []
+
+        def summarize(previous_summary, older_messages):
+            summarized.append((previous_summary, older_messages))
+            return "Summary of older questions, including Article 1."
+
+        summary, recent = memory.compact_history(session_id, summarize)
+
+        self.assertEqual(summary, "Summary of older questions, including Article 1.")
+        self.assertEqual(len(summarized[0][1]), 14)
+        self.assertEqual(len(recent), 6)
+        self.assertIn("Question 7", recent[0]["content"])
+        self.assertEqual(memory.get_summary(session_id), summary)
+        self.assertIn(
+            summary,
+            memory.build_contextual_query(session_id, "Does that apply?"),
+        )
+
+    def test_summary_buffer_keeps_all_short_history_before_threshold(self) -> None:
+        from src.api.memory import ConversationMemory
+
+        memory = ConversationMemory()
+        session_id = memory.get_or_create_session()
+        for index in range(4):
+            memory.add_turn(session_id, f"Question {index}", f"Answer {index}")
+
+        def unexpected_summary(_previous_summary, _older_messages):
+            self.fail("Short conversation should not be summarized.")
+
+        summary, history = memory.compact_history(session_id, unexpected_summary)
+
+        self.assertEqual(summary, "")
+        self.assertEqual(len(history), 8)
+
+    def test_service_keeps_two_prior_turns_and_the_active_turn_after_compaction(self) -> None:
+        from unittest.mock import MagicMock
+
+        from src.api.memory import ConversationMemory
+        from src.api.schemas import QueryAPIRequest
+        from src.api.services import RAGService
+        from src.schemas import LegalAnswer
+
+        memory = ConversationMemory()
+        session_id = memory.get_or_create_session()
+        for index in range(5):
+            memory.add_turn(
+                session_id,
+                f"Question {index} " + ("u" * 800),
+                f"Answer {index} " + ("a" * 800),
+            )
+        service = RAGService(vector_store=MagicMock(), memory=memory)
+
+        with (
+            patch("src.api.services.summarize_conversation", return_value="Older turns."),
+            patch("src.api.services.retrieve_relevant_context", return_value=[]),
+            patch(
+                "src.api.services.generate_legal_answer_structured",
+                return_value=LegalAnswer(answer="Current answer."),
+            ),
+        ):
+            response = service.answer(
+                QueryAPIRequest(query="Current question", session_id=session_id)
+            )
+
+        self.assertEqual(len(response.history), 6)
+        self.assertEqual(response.history[0].content[:10], "Question 3")
+        self.assertEqual(response.history[-2].content, "Current question")
+        self.assertEqual(response.summary, "Older turns.")
+
+    def test_failed_summary_compaction_does_not_discard_history(self) -> None:
+        from src.api.memory import ConversationMemory
+
+        memory = ConversationMemory()
+        session_id = memory.get_or_create_session()
+        for index in range(10):
+            memory.add_turn(
+                session_id,
+                user_query=f"Question {index} " + ("u" * 400),
+                assistant_answer=f"Answer {index} " + ("a" * 400),
+            )
+        previous_history = memory.get_history(session_id)
+        memory.set_summary(session_id, "Existing summary.")
+
+        def fail_summary(_previous_summary, _older_messages):
+            raise RuntimeError("summary provider unavailable")
+
+        with self.assertRaisesRegex(RuntimeError, "summary provider unavailable"):
+            memory.compact_history(session_id, fail_summary)
+
+        self.assertEqual(memory.get_history(session_id), previous_history)
+        self.assertEqual(memory.get_summary(session_id), "Existing summary.")
+
     def test_multi_turn_prompt_includes_history(self) -> None:
         from src.rag.generator import build_rag_prompt
 
@@ -446,4 +566,4 @@ class ConversationMemoryTests(unittest.TestCase):
         self.assertIn("Conversation History:", prompt)
         self.assertIn("Can dual citizens hold public office?", prompt)
         self.assertIn("Does that exception apply to non-citizens?", prompt)
-        self.assertIn("use the conversation history to resolve the reference accurately", prompt)
+        self.assertIn("use the summary and recent conversation to resolve the reference accurately", prompt)

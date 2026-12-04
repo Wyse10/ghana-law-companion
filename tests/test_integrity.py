@@ -2,8 +2,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from src.eval.eval import calculate_mrr, calculate_ndcg
 from src.ingestion.legal_chunker import (
@@ -13,6 +15,7 @@ from src.ingestion.legal_chunker import (
 from src.rag.generator import (
     build_rag_prompt,
     parse_generated_answer,
+    summarize_conversation,
     trim_contexts_to_budget,
     validate_answer_citations,
 )
@@ -159,6 +162,44 @@ class GroundingTests(unittest.TestCase):
             prompt,
         )
 
+    def test_summary_is_included_as_context_not_legal_authority(self) -> None:
+        prompt = build_rag_prompt(
+            "Does that exception apply?",
+            [],
+            summary="The user asked about Article 14.",
+        )
+
+        self.assertIn("The user asked about Article 14.", prompt)
+        self.assertIn("context only; not a legal authority", prompt)
+
+    def test_prompt_keeps_history_until_the_summary_buffer_compacts_it(self) -> None:
+        history = [
+            {"role": "user", "content": f"Earlier question {turn}"}
+            for turn in range(10)
+        ]
+
+        prompt = build_rag_prompt("Current question", [], history=history)
+
+        self.assertIn("Earlier question 0", prompt)
+        self.assertIn("Earlier question 9", prompt)
+
+    def test_summary_model_uses_langchain_and_preserves_returned_summary(self) -> None:
+        with (
+            patch("src.rag.generator.GROQ_API_KEY", "test-key"),
+            patch(
+                "src.rag.generator.ChatOpenAI",
+                return_value=FakeListChatModel(
+                    responses=["The discussion concerns Article 14."]
+                ),
+            ),
+        ):
+            summary = summarize_conversation(
+                "Existing discussion.",
+                [{"role": "user", "content": "What does Article 14 provide?"}],
+            )
+
+        self.assertEqual(summary, "The discussion concerns Article 14.")
+
     def test_parses_json_generation(self) -> None:
         answer = parse_generated_answer(
             '{"answer": "Grounded answer.", "citations": ["Article 20(1)"]}'
@@ -212,6 +253,45 @@ class GroundingTests(unittest.TestCase):
         }
         validated = validate_answer_citations(answer, [context])
         self.assertEqual(validated.citations, ["Article 1"])
+
+    def test_rejects_citation_supported_only_by_summary(self) -> None:
+        answer = LegalAnswer(answer="Answer", citations=["Article 99"])
+        context = {
+            "text": "Source",
+            "chapter_number": "1",
+            "article_number": "1",
+            "score": 1.0,
+            "metadata": make_chunk().metadata.model_dump(mode="json"),
+        }
+
+        with self.assertRaisesRegex(ValueError, "unsupported citations"):
+            validate_answer_citations(answer, [context], history=[
+                {"role": "assistant", "content": "Article 99 was discussed."},
+            ])
+
+    def test_accepts_citation_from_prior_assistant_citation_metadata(self) -> None:
+        answer = LegalAnswer(answer="Answer", citations=["Article 99"])
+        context = {
+            "text": "Source",
+            "chapter_number": "1",
+            "article_number": "1",
+            "score": 1.0,
+            "metadata": make_chunk().metadata.model_dump(mode="json"),
+        }
+
+        validated = validate_answer_citations(
+            answer,
+            [context],
+            history=[
+                {
+                    "role": "assistant",
+                    "content": "Earlier answer.",
+                    "citations": ["Article 99"],
+                },
+            ],
+        )
+
+        self.assertEqual(validated.citations, ["Article 99"])
 
     def test_accepts_abbreviated_clause_citations(self) -> None:
         answer = LegalAnswer(

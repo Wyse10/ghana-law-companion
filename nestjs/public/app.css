@@ -90,6 +90,7 @@ html, body {
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 100;
 }
@@ -170,6 +171,118 @@ html, body {
   border-radius: 4px;
   font-size: 10.5px;
   border: 1px solid var(--gold-border);
+}
+
+.conversation-sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 12px 14px;
+}
+
+.conversation-sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 4px 12px;
+}
+
+.conversation-sidebar-header h2 {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.new-chat-btn {
+  width: 100%;
+  padding: 9px 11px;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.new-chat-btn:hover {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-active);
+}
+
+.session-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.session-list-empty {
+  padding: 12px 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.session-open-btn,
+.session-delete-btn {
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.session-open-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-open-btn:hover,
+.session-row.active .session-open-btn {
+  color: var(--text-main);
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+.session-delete-btn {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  opacity: 0;
+}
+
+.session-row:hover .session-delete-btn,
+.session-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+.session-delete-btn:hover {
+  color: #fca5a5;
+  background: var(--red-subtle);
+  border-color: var(--red-border);
 }
 
 .status-indicator-box {
@@ -650,6 +763,55 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 28px;
+}
+
+.conversation-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 6px;
+}
+
+.chat-message {
+  max-width: min(82%, 760px);
+  padding: 14px 17px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.chat-message-user {
+  align-self: flex-end;
+  background: #1d3553;
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+.chat-message-assistant {
+  align-self: flex-start;
+  width: 100%;
+  background: var(--bg-secondary);
+}
+
+.chat-message-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chat-message-content {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.chat-message-citations {
+  margin-top: 10px;
+  color: var(--blue-primary);
+  font-size: 11px;
 }
 
 /* Answer Card */
@@ -1201,6 +1363,10 @@ html, body {
 
   .sidebar.open {
     transform: translateX(0);
+  }
+
+  .session-delete-btn {
+    opacity: 1;
   }
 
   .mobile-only {

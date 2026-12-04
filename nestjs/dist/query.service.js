@@ -30,6 +30,8 @@ let QueryService = class QueryService {
                     query: request.query.trim(),
                     chapter: request.chapter || null,
                     session_id: request.session_id || null,
+                    messages: request.messages || null,
+                    summary: request.summary || null,
                 }),
                 signal: AbortSignal.timeout(65_000),
             });
@@ -56,9 +58,14 @@ let QueryService = class QueryService {
                 },
                 signal: AbortSignal.timeout(15_000),
             });
-            return await response.json();
+            const payload = await response.json();
+            if (!response.ok)
+                throw new common_1.BadGatewayException(payload);
+            return payload;
         }
         catch (error) {
+            if (error instanceof common_1.BadGatewayException)
+                throw error;
             throw new common_1.ServiceUnavailableException("FastAPI is unavailable.", error instanceof Error ? error.message : undefined);
         }
     }

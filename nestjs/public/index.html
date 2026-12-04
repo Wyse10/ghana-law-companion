@@ -53,6 +53,16 @@
         </div>
       </div>
 
+      <section class="conversation-sidebar" aria-labelledby="conversationSidebarTitle">
+        <div class="conversation-sidebar-header">
+          <h2 id="conversationSidebarTitle">Your conversations</h2>
+          <button class="new-chat-btn" id="newChatBtn" type="button">+ New chat</button>
+        </div>
+        <div class="session-list" id="sessionList" aria-live="polite">
+          <p class="session-list-empty">Sign in to save your conversations.</p>
+        </div>
+      </section>
+
     </aside>
 
     <!-- Main Workspace -->
@@ -97,7 +107,7 @@
               <div class="conversation-pill hidden" id="conversationIndicator">
                 <span class="conv-icon">💬</span>
                 <span class="conv-text">Contextual Conversation Active (Turn <span id="conversationTurnCount">1</span>)</span>
-                <button type="button" class="conv-reset-btn" id="resetSessionBtn" title="Start fresh conversation">✕ New Chat</button>
+                <button type="button" class="conv-reset-btn" id="resetSessionBtn" title="Start a new conversation">+ New chat</button>
               </div>
 
               <textarea
@@ -184,6 +194,7 @@
 
       <!-- Results Display Section -->
       <section class="results-section hidden" id="resultsSection">
+        <div class="conversation-transcript hidden" id="conversationTranscript" aria-live="polite"></div>
         
         <!-- Answer Card -->
         <article class="answer-card" id="answerCard">
