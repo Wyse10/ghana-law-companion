@@ -35,7 +35,6 @@ export interface UserConversation {
 interface AccountRow extends AuthUser {
   password_hash: string | null;
   google_subject: string | null;
-  email_verified: boolean;
 }
 
 interface GoogleTokenResponse {
@@ -67,51 +66,25 @@ export class AuthService {
   }
 
   async register(email: string, password: string): Promise<{ message: string }> {
-    this.email.assertConfigured();
     const passwordHash = await hashPassword(password);
-    const result = await this.database.query<AccountRow>(
+    await this.database.query(
       `INSERT INTO app_users (email, password_hash)
        VALUES ($1, $2)
-       ON CONFLICT (email) DO NOTHING
-       RETURNING id, email, name, password_hash, google_subject, email_verified`,
+       ON CONFLICT (email) DO NOTHING`,
       [this.normalizeEmail(email), passwordHash],
     );
-    const account = result.rows[0];
-    if (!account) {
-      return {
-        message:
-          "If an account can be created for this address, a verification email will be sent.",
-      };
-    }
-
-    try {
-      await this.issueEmailToken(account.id, "verify_email", 24);
-      return {
-        message:
-          "If an account can be created for this address, a verification email will be sent.",
-      };
-    } catch (error) {
-      await this.database.query(
-        `DELETE FROM app_users
-         WHERE id = $1 AND email_verified = FALSE AND google_subject IS NULL`,
-        [account.id],
-      );
-      throw error;
-    }
+    return { message: "If the account is available, you can now sign in." };
   }
 
   async login(email: string, password: string): Promise<{ user: AuthUser; token: string }> {
     const result = await this.database.query<AccountRow>(
-      `SELECT id, email, name, password_hash, google_subject, email_verified
+      `SELECT id, email, name, password_hash, google_subject
        FROM app_users WHERE email = $1`,
       [this.normalizeEmail(email)],
     );
     const account = result.rows[0];
     if (!account?.password_hash || !(await verifyPassword(password, account.password_hash))) {
       throw new UnauthorizedException("Email or password is incorrect.");
-    }
-    if (!account.email_verified) {
-      throw new UnauthorizedException("Verify your email address before signing in.");
     }
     const token = await this.createSession(account.id);
     return { user: this.publicUser(account), token };
@@ -133,8 +106,7 @@ export class AuthService {
        FROM auth_sessions
        JOIN app_users ON app_users.id = auth_sessions.user_id
        WHERE auth_sessions.token_hash = $1
-         AND auth_sessions.expires_at > now()
-         AND app_users.email_verified = TRUE`,
+         AND auth_sessions.expires_at > now()`,
       [hashToken(token)],
     );
     return result.rows[0] ?? null;
@@ -144,40 +116,6 @@ export class AuthService {
     const user = await this.currentUser(token);
     if (!user) throw new UnauthorizedException("Sign in to continue.");
     return user;
-  }
-
-  async resendVerification(email: string): Promise<{ message: string }> {
-    this.email.assertConfigured();
-    const normalizedEmail = this.normalizeEmail(email);
-    const result = await this.database.query<{ id: string }>(
-      `SELECT id FROM app_users
-       WHERE email = $1 AND email_verified = FALSE`,
-      [normalizedEmail],
-    );
-    if (result.rows[0]) {
-      await this.issueEmailToken(result.rows[0].id, "verify_email", 24);
-    }
-    return { message: "If the account needs verification, an email will be sent." };
-  }
-
-  async verifyEmail(token: string): Promise<{ message: string }> {
-    return this.database.transaction(async (client) => {
-      const result = await client.query<{ user_id: string }>(
-        `UPDATE auth_tokens
-         SET used_at = now()
-         WHERE token_hash = $1 AND purpose = 'verify_email'
-           AND used_at IS NULL AND expires_at > now()
-         RETURNING user_id`,
-        [hashToken(token)],
-      );
-      const userId = result.rows[0]?.user_id;
-      if (!userId) throw new UnauthorizedException("Verification link is invalid or expired.");
-      await client.query(
-        "UPDATE app_users SET email_verified = TRUE WHERE id = $1",
-        [userId],
-      );
-      return { message: "Email verified. You can now sign in." };
-    });
   }
 
   async requestPasswordReset(email: string): Promise<{ message: string }> {
@@ -397,7 +335,7 @@ export class AuthService {
     if (bySubject.rows[0]) return bySubject.rows[0];
 
     const byEmail = await client.query<AccountRow>(
-      `SELECT id, email, name, password_hash, google_subject, email_verified
+      `SELECT id, email, name, password_hash, google_subject
        FROM app_users WHERE email = $1 FOR UPDATE`,
       [email],
     );
@@ -408,8 +346,7 @@ export class AuthService {
       }
       const updated = await client.query<AuthUser>(
         `UPDATE app_users
-         SET google_subject = $1, email_verified = TRUE,
-             name = COALESCE(name, $2)
+         SET google_subject = $1, name = COALESCE(name, $2)
          WHERE id = $3
          RETURNING id, email, name`,
         [profile.sub, profile.name ?? null, account.id],
@@ -418,8 +355,8 @@ export class AuthService {
     }
 
     const created = await client.query<AuthUser>(
-      `INSERT INTO app_users (email, name, google_subject, email_verified)
-       VALUES ($1, $2, $3, TRUE)
+      `INSERT INTO app_users (email, name, google_subject)
+       VALUES ($1, $2, $3)
        RETURNING id, email, name`,
       [email, profile.name ?? null, profile.sub],
     );
@@ -438,7 +375,7 @@ export class AuthService {
 
   private async issueEmailToken(
     userId: string,
-    purpose: "verify_email" | "password_reset",
+    purpose: "password_reset",
     ttlHours: number,
   ): Promise<void> {
     const token = createOpaqueToken();
@@ -459,11 +396,7 @@ export class AuthService {
     const email = account.rows[0]?.email;
     if (!email) throw new NotFoundException("Account not found.");
     try {
-      if (purpose === "verify_email") {
-        await this.email.sendVerification(email, token);
-      } else {
-        await this.email.sendPasswordReset(email, token);
-      }
+      await this.email.sendPasswordReset(email, token);
     } catch (error) {
       await this.database.query(
         "UPDATE auth_tokens SET used_at = now() WHERE token_hash = $1",

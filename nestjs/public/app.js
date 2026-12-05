@@ -100,7 +100,6 @@ const authSubmitBtn = document.getElementById("authSubmitBtn");
 const googleSignInBtn = document.getElementById("googleSignInBtn");
 const createAccountBtn = document.getElementById("createAccountBtn");
 const loginLinkBtn = document.getElementById("loginLinkBtn");
-const resendVerificationBtn = document.getElementById("resendVerificationBtn");
 const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
 
 const helpModal = document.getElementById("helpModal");
@@ -137,27 +136,16 @@ async function initializeAuth() {
   googleSignInBtn.classList.toggle("hidden", !googleSignInEnabled);
 
   const params = new URLSearchParams(window.location.search);
-  const verificationToken = params.get("verify");
   passwordResetToken = params.get("reset");
   const googleError = params.get("auth_error") === "google";
-  if (verificationToken) {
-    try {
-      const data = await authRequest("/api/auth/verification/confirm", {
-        token: verificationToken,
-      });
-      openAuthModal("login", data.message);
-    } catch (error) {
-      openAuthModal("login", error.message);
-    }
-    params.delete("verify");
-  } else if (passwordResetToken) {
+  if (passwordResetToken) {
     openAuthModal("reset-confirm");
     params.delete("reset");
   } else if (googleError) {
     openAuthModal("login", "Google sign-in could not be completed. Please try again.");
     params.delete("auth_error");
   }
-  if (verificationToken || passwordResetToken || googleError) {
+  if (passwordResetToken || googleError) {
     const query = params.toString();
     window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }
@@ -183,7 +171,6 @@ function setAuthMode(mode) {
   const modes = {
     login: ["Sign in", "Sign in to ask questions and access your conversations.", "Sign in"],
     register: ["Create account", "Create an account to start researching the Constitution.", "Create account"],
-    resend: ["Verify your email", "Enter your email and we’ll resend the verification link if needed.", "Resend email"],
     reset: ["Reset password", "Enter your email and we’ll send a password reset link if an account exists.", "Send reset link"],
     "reset-confirm": ["Choose a new password", "Set a new password for your account.", "Update password"],
   };
@@ -208,7 +195,6 @@ function setAuthMode(mode) {
   );
   createAccountBtn.classList.toggle("hidden", mode !== "login");
   loginLinkBtn.classList.toggle("hidden", mode === "login");
-  resendVerificationBtn.classList.toggle("hidden", mode !== "login" && mode !== "register");
   forgotPasswordBtn.classList.toggle("hidden", mode !== "login");
   showAuthMessage("");
 }
@@ -253,9 +239,6 @@ async function submitAuthForm(event) {
     if (mode === "register") {
       path = "/api/auth/register";
       body = { email, password };
-    } else if (mode === "resend") {
-      path = "/api/auth/verification/resend";
-      body = { email };
     } else if (mode === "reset") {
       path = "/api/auth/password-reset/request";
       body = { email };
@@ -264,6 +247,11 @@ async function submitAuthForm(event) {
       body = { token: passwordResetToken, password };
     }
     const data = await authRequest(path, body);
+    if (mode === "register") {
+      setAuthMode("login");
+      showAuthMessage(data.message);
+      return;
+    }
     showAuthMessage(data.message);
     if (mode === "reset-confirm") {
       passwordResetToken = null;
@@ -354,7 +342,6 @@ function attachEventListeners() {
   });
   createAccountBtn.addEventListener("click", () => setAuthMode("register"));
   loginLinkBtn.addEventListener("click", () => setAuthMode("login"));
-  resendVerificationBtn.addEventListener("click", () => setAuthMode("resend"));
   forgotPasswordBtn.addEventListener("click", () => setAuthMode("reset"));
   logoutBtn.addEventListener("click", async () => {
     try {

@@ -1,6 +1,62 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { AuthService } = require("../dist/auth/auth.service");
+const { hashPassword } = require("../dist/auth/password");
+
+test("account registration creates the account without email delivery", async () => {
+  const service = new AuthService(
+    {
+      query: async (sql, values) => {
+        assert.match(sql, /INSERT INTO app_users \(email, password_hash\)/);
+        assert.doesNotMatch(sql, /email_verified|auth_tokens/);
+        assert.deepEqual(values[0], "person@example.com");
+        return { rows: [] };
+      },
+    },
+    {
+      assertConfigured() {
+        throw new Error("Signup should not require SMTP.");
+      },
+    },
+  );
+
+  const result = await service.register(
+    "Person@Example.com",
+    "correct horse battery staple",
+  );
+
+  assert.match(result.message, /sign in/);
+});
+
+test("new email accounts can sign in without verification state", async () => {
+  const password = "correct horse battery staple";
+  const passwordHash = await hashPassword(password);
+  const service = new AuthService(
+    {
+      query: async (sql) => {
+        if (sql.includes("FROM app_users")) {
+          assert.doesNotMatch(sql, /email_verified/);
+          return {
+            rows: [{
+              id: "user-1",
+              email: "person@example.com",
+              name: null,
+              password_hash: passwordHash,
+              google_subject: null,
+            }],
+          };
+        }
+        return { rows: [] };
+      },
+    },
+    {},
+  );
+
+  const result = await service.login("person@example.com", password);
+
+  assert.equal(result.user.id, "user-1");
+  assert.ok(result.token);
+});
 
 test("conversation sessions cannot be accessed by another account", async () => {
   const service = new AuthService(

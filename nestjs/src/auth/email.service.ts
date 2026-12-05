@@ -34,18 +34,6 @@ export class EmailService {
     this.getTransporter();
   }
 
-  async sendVerification(email: string, token: string): Promise<void> {
-    const transporter = this.getTransporter();
-    const link = `${this.origin}/?verify=${encodeURIComponent(token)}`;
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM,
-      to: email,
-      subject: "Verify your Ghana Law Companion account",
-      text: `Verify your email address: ${link}`,
-      html: `<p>Verify your email address to finish creating your account.</p><p><a href="${link}">Verify email</a></p>`,
-    });
-  }
-
   async sendPasswordReset(email: string, token: string): Promise<void> {
     const transporter = this.getTransporter();
     const link = `${this.origin}/?reset=${encodeURIComponent(token)}`;

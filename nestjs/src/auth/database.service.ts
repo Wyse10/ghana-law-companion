@@ -21,10 +21,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         name TEXT,
         password_hash TEXT,
         google_subject TEXT UNIQUE,
-        email_verified BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         CHECK (password_hash IS NOT NULL OR google_subject IS NOT NULL)
       );
+      ALTER TABLE app_users DROP COLUMN IF EXISTS email_verified;
       CREATE TABLE IF NOT EXISTS auth_sessions (
         token_hash CHAR(64) PRIMARY KEY,
         user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -36,11 +36,33 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       CREATE TABLE IF NOT EXISTS auth_tokens (
         token_hash CHAR(64) PRIMARY KEY,
         user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-        purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset')),
+        purpose TEXT NOT NULL CHECK (purpose = 'password_reset'),
         expires_at TIMESTAMPTZ NOT NULL,
         used_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
+      DELETE FROM auth_tokens WHERE purpose = 'verify_email';
+      DO $$
+      DECLARE
+        purpose_constraint TEXT;
+      BEGIN
+        SELECT pg_get_constraintdef(oid)
+        INTO purpose_constraint
+        FROM pg_constraint
+        WHERE conrelid = 'auth_tokens'::regclass
+          AND conname = 'auth_tokens_purpose_check';
+        IF purpose_constraint IS NULL THEN
+          ALTER TABLE auth_tokens
+            ADD CONSTRAINT auth_tokens_purpose_check
+            CHECK (purpose = 'password_reset');
+        ELSIF position('verify_email' IN purpose_constraint) > 0 THEN
+          ALTER TABLE auth_tokens
+            DROP CONSTRAINT auth_tokens_purpose_check;
+          ALTER TABLE auth_tokens
+            ADD CONSTRAINT auth_tokens_purpose_check
+            CHECK (purpose = 'password_reset');
+        END IF;
+      END $$;
       CREATE INDEX IF NOT EXISTS auth_tokens_user_purpose_idx
         ON auth_tokens (user_id, purpose);
       CREATE TABLE IF NOT EXISTS user_conversations (

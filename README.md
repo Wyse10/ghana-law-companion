@@ -100,7 +100,7 @@ evaluation and internal library callers.
 The modern, responsive user-facing client is served directly by the NestJS
 gateway in `nestjs/`. It features:
 - Interactive constitutional search with live query suggestions and keyboard shortcuts (`Ctrl+Enter`).
-- Email/password accounts, Google sign-in, email verification, and password reset.
+- Email/password accounts, Google sign-in, and password reset.
 - A per-account conversation sidebar with saved history, session switching, new chats, and deletion.
 - Constitutional Chapter Explorer (all 26 chapters with instant filtering).
 - Verified citation badges that highlight and scroll to matching source clauses.
@@ -118,7 +118,7 @@ docker compose up -d postgres
 Then open your browser to **http://localhost:3000**.
 
 User accounts are stored in the Compose PostgreSQL database. The NestJS service
-creates the required account, session, verification-token, and conversation
+creates the required account, session, password-reset-token, and conversation
 history tables on startup. Conversation titles and messages are scoped to the
 signed-in account; starting a new chat preserves existing conversations, and
 deleting one removes its saved history. Set `AUTH_DATABASE_URL` in `.env` if
@@ -128,7 +128,8 @@ buffer exceed 6,000 characters, older turns are summarized with the configured
 Groq model while the newest three turns remain verbatim. The complete transcript
 and compact context buffer are stored separately in PostgreSQL.
 
-Email signup, verification, and password reset require an SMTP server. Configure
+Email/password accounts are available immediately after signup; signup does not
+send email. Password reset emails require an SMTP server. Configure
 `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and
 `SMTP_FROM` in `.env`. Google sign-in requires `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET`; register

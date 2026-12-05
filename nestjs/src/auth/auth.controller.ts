@@ -34,14 +34,12 @@ class CredentialsDto extends EmailDto {
   password!: string;
 }
 
-class VerificationDto {
+class PasswordResetDto {
   @IsString()
   @MinLength(20)
   @MaxLength(256)
   token!: string;
-}
 
-class PasswordResetDto extends VerificationDto {
   @IsString()
   @MinLength(12)
   @MaxLength(128)
@@ -96,20 +94,6 @@ export class AuthController {
     await this.authService.logout(readCookie(request, SESSION_COOKIE));
     response.setHeader("Set-Cookie", this.clearCookie(SESSION_COOKIE));
     return { message: "Signed out." };
-  }
-
-  @Post("verification/resend")
-  @UseGuards(SameOriginGuard)
-  @HttpCode(HttpStatus.OK)
-  resendVerification(@Body() request: EmailDto) {
-    return this.authService.resendVerification(request.email);
-  }
-
-  @Post("verification/confirm")
-  @UseGuards(SameOriginGuard)
-  @HttpCode(HttpStatus.OK)
-  verifyEmail(@Body() request: VerificationDto) {
-    return this.authService.verifyEmail(request.token);
   }
 
   @Post("password-reset/request")
