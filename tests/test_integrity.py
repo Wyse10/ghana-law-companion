@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
@@ -10,7 +10,9 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from src.eval.eval import calculate_mrr, calculate_ndcg
 from src.ingestion.legal_chunker import (
     split_article_body,
+    split_statute_section_body,
     validate_constitution_chunks,
+    validate_legal_chunks,
 )
 from src.rag.generator import (
     build_rag_prompt,
@@ -19,7 +21,8 @@ from src.rag.generator import (
     trim_contexts_to_budget,
     validate_answer_citations,
 )
-from src.schemas import LegalAnswer, LegalChunk, TestQuestion
+from src.schemas import LegalAnswer, LegalChunk, TestQuestion, VectorSearchResult
+from src.vectorstore.retriever import retrieve_relevant_context
 from src.vectorstore.store import LocalVectorStore
 
 
@@ -78,6 +81,41 @@ class IngestionValidationTests(unittest.TestCase):
         self.assertEqual([clause for clause, _ in sections], [None, "1", "2"])
         self.assertIn("First paragraph", sections[1][1])
         self.assertIn("Second paragraph", sections[2][1])
+
+    def test_splits_statute_subsections_and_keeps_paragraphs(self) -> None:
+        subsections = split_statute_section_body(
+            [
+                "(1) The High Court shall have—",
+                "(a) original jurisdiction;",
+                "(1a) Recognisance is a sentence.",
+                "(2) Subject to rules of court.",
+            ]
+        )
+        self.assertEqual([sub for sub, _ in subsections], ["1", "1a", "2"])
+        self.assertIn("original jurisdiction", subsections[0][1])
+
+    def test_accepts_same_unit_numbers_across_distinct_sources(self) -> None:
+        constitution_chunk = make_chunk("1")
+        statute_chunk = LegalChunk.model_validate(
+            {
+                "text": "Courts Act Section 1 text",
+                "metadata": {
+                    "doc_type": "statute",
+                    "document_title": "Courts Act, 1993 (Act 459)",
+                    "chapter_number": "Act 459 - Part I",
+                    "chapter_title": "SUPERIOR COURTS OF JUDICATURE",
+                    "article_number": "1",
+                    "article_title": "Composition of Supreme Court",
+                    "part_number": "I",
+                    "section_number": "1",
+                    "page": 8,
+                    "cross_references": [],
+                    "source": "Courts_Act_1993_Act_459.pdf",
+                },
+            }
+        )
+        validated = validate_legal_chunks([constitution_chunk, statute_chunk])
+        self.assertEqual(len(validated), 2)
 
 
 class VectorStoreIntegrityTests(unittest.TestCase):
@@ -138,6 +176,57 @@ class VectorStoreIntegrityTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "chunk count"):
                 LocalVectorStore(directory)
+
+
+class RetrieverDocumentFilterTests(unittest.TestCase):
+    def test_document_filter_excludes_other_types_from_results(self) -> None:
+        constitution = make_chunk(
+            text="The Supreme Court has original constitutional jurisdiction."
+        )
+        statute = LegalChunk.model_validate(
+            {
+                "text": "The Supreme Court has original jurisdiction under the Courts Act.",
+                "metadata": {
+                    "doc_type": "statute",
+                    "document_title": "Courts Act, 1993 (Act 459)",
+                    "chapter_number": "Act 459 - Part I",
+                    "chapter_title": "SUPERIOR COURTS OF JUDICATURE",
+                    "article_number": "15",
+                    "article_title": "Jurisdiction of High Court",
+                    "section_number": "15",
+                    "page": 16,
+                    "cross_references": [],
+                    "source": "Courts_Act_1993_Act_459.pdf",
+                },
+            }
+        )
+        payloads = [
+            chunk.metadata.model_copy(update={"text": chunk.text})
+            for chunk in (constitution, statute)
+        ]
+        vector_store = MagicMock()
+        vector_store.payloads = payloads
+        vector_store.query.return_value = [
+            VectorSearchResult(score=0.9, metadata=payload)
+            for payload in payloads
+        ]
+        embedding_model = MagicMock()
+        embedding_model.embed.return_value = iter([np.array([0.1, 0.2])])
+
+        with patch(
+            "src.vectorstore.retriever._get_embedding_model",
+            return_value=embedding_model,
+        ):
+            results = retrieve_relevant_context(
+                query="Supreme Court original jurisdiction",
+                vector_store=vector_store,
+                document_type_filter="statute",
+            )
+
+        self.assertTrue(results)
+        self.assertTrue(
+            all(result["metadata"]["doc_type"] == "statute" for result in results)
+        )
 
 
 class GroundingTests(unittest.TestCase):
@@ -329,6 +418,48 @@ class GroundingTests(unittest.TestCase):
 
         self.assertEqual(validated.citations, ["Chapter 5"])
 
+    def test_accepts_statute_section_and_part_citations(self) -> None:
+        statute_meta = {
+            "doc_type": "statute",
+            "document_title": "Courts Act, 1993 (Act 459)",
+            "chapter_number": "Act 459 - Part I",
+            "chapter_title": "SUPERIOR COURTS OF JUDICATURE",
+            "article_number": "15",
+            "article_title": "Jurisdiction of High Court",
+            "part_number": "I",
+            "section_number": "15",
+            "page": 16,
+            "cross_references": [],
+            "source": "Courts_Act_1993_Act_459.pdf",
+        }
+        context = {
+            "text": "Section 15(1) High Court jurisdiction.",
+            "doc_type": "statute",
+            "document_title": "Courts Act, 1993 (Act 459)",
+            "chapter_number": "Act 459 - Part I",
+            "article_number": "15",
+            "section_number": "15",
+            "score": 1.0,
+            "metadata": statute_meta,
+        }
+        answer = LegalAnswer(
+            answer="The High Court has original jurisdiction in all matters.",
+            citations=[
+                "Section 15(1) of the Courts Act, 1993 (Act 459)",
+                "Part I of Act 459",
+            ],
+        )
+
+        validated = validate_answer_citations(answer, [context])
+        self.assertEqual(len(validated.citations), 2)
+
+        bad_answer = LegalAnswer(
+            answer="Bad citation.",
+            citations=["Section 999 of the Courts Act, 1993 (Act 459)"],
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported citations"):
+            validate_answer_citations(bad_answer, [context])
+
 
 class EvaluationMetricTests(unittest.TestCase):
     def test_retrieval_metrics_use_article_and_chapter_metadata(self) -> None:
@@ -364,6 +495,79 @@ class EvaluationMetricTests(unittest.TestCase):
             calculate_ndcg(test, "20", documents),
             1 / 1.584962500721156,
         )
+
+
+class PostgresVectorStoreTests(unittest.TestCase):
+    def test_loads_and_queries_all_documents_when_source_sha_is_omitted(self) -> None:
+        from contextlib import nullcontext
+        from unittest.mock import MagicMock
+
+        from src.vectorstore.postgres_store import PostgresVectorStore
+
+        sample_rows = [
+            {
+                "doc_type": "constitution",
+                "document_title": "Constitution of the Republic of Ghana, 1992",
+                "chapter_number": "1",
+                "chapter_title": "The Constitution",
+                "article_number": "1",
+                "article_title": "Supremacy",
+                "clause_number": None,
+                "part_number": None,
+                "section_number": None,
+                "subsection_number": None,
+                "page": 7,
+                "cross_references": [],
+                "text": "Constitution Article 1 text",
+                "source_name": "Ghana_1996-en.pdf",
+                "score": 0.91,
+            },
+            {
+                "doc_type": "statute",
+                "document_title": "Courts Act, 1993 (Act 459)",
+                "chapter_number": "Act 459 - Part I",
+                "chapter_title": "SUPERIOR COURTS OF JUDICATURE",
+                "article_number": "15",
+                "article_title": "Jurisdiction of High Court",
+                "clause_number": "1",
+                "part_number": "I",
+                "section_number": "15",
+                "subsection_number": "1",
+                "page": 16,
+                "cross_references": [],
+                "text": "Courts Act Section 15(1) text",
+                "source_name": "Courts_Act_1993_Act_459.pdf",
+                "score": 0.95,
+            },
+        ]
+
+        fake_conn = MagicMock()
+
+        def execute_side_effect(sql, params=None):
+            cursor = MagicMock()
+            if "SELECT id FROM documents" in sql:
+                cursor.fetchall.return_value = [{"id": 1}, {"id": 2}]
+            else:
+                cursor.fetchall.return_value = sample_rows
+            return cursor
+
+        fake_conn.execute.side_effect = execute_side_effect
+        fake_pool = MagicMock()
+        fake_pool.connection.return_value = nullcontext(fake_conn)
+
+        with patch("psycopg_pool.ConnectionPool", return_value=fake_pool):
+            store = PostgresVectorStore(
+                database_url="postgresql+psycopg://u:p@localhost:5432/db",
+                source_sha256=None,
+            )
+            self.assertEqual(len(store.payloads), 2)
+            self.assertEqual(store.payloads[0].doc_type, "constitution")
+            self.assertEqual(store.payloads[1].doc_type, "statute")
+            self.assertEqual(store.payloads[1].section_number, "15")
+
+            results = store.query([0.1, 0.2], limit=2)
+            self.assertEqual(len(results), 2)
+            self.assertEqual(results[1].metadata.document_title, "Courts Act, 1993 (Act 459)")
 
 
 if __name__ == "__main__":

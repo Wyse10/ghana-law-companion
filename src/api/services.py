@@ -54,6 +54,7 @@ class RAGService:
             vector_store=self.vector_store,
             top_k=request.top_k,
             chapter_filter=request.chapter,
+            document_type_filter=request.document_type,
         )
 
         # If contextual query was used and differed from raw query, supplement with raw query
@@ -63,15 +64,18 @@ class RAGService:
                 vector_store=self.vector_store,
                 top_k=request.top_k,
                 chapter_filter=request.chapter,
+                document_type_filter=request.document_type,
             )
-            # Deduplicate by (chapter, article, clause, text)
+            # Deduplicate by (source, chapter, article, clause, text)
             seen = set()
             merged = []
             for ctx in contexts + raw_contexts:
+                meta = ctx.get("metadata", {})
                 key = (
+                    str(meta.get("source", "")),
                     str(ctx.get("chapter_number", "")),
                     str(ctx.get("article_number", "")),
-                    str(ctx.get("metadata", {}).get("clause_number", "")),
+                    str(meta.get("clause_number", "")),
                     ctx.get("text", "")[:80],
                 )
                 if key not in seen:
@@ -103,6 +107,10 @@ class RAGService:
         sources = [
             QuerySource(
                 text=context["text"],
+                document_title=context.get("document_title")
+                or context.get("metadata", {}).get("document_title"),
+                doc_type=context.get("doc_type")
+                or context.get("metadata", {}).get("doc_type"),
                 chapter_number=context.get("chapter_number"),
                 article_number=context.get("article_number"),
                 score=float(context.get("score", 0.0)),

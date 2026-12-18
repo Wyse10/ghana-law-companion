@@ -15,11 +15,16 @@ def _require_text(value: str) -> str:
 class LegalChunkMetadata(BaseModel):
     model_config = ConfigDict(extra="allow")
 
+    doc_type: str = "constitution"
+    document_title: str = "Constitution of the Republic of Ghana, 1992"
     chapter_number: str
     chapter_title: str
     article_number: str
     article_title: str
     clause_number: str | None = None
+    part_number: str | None = None
+    section_number: str | None = None
+    subsection_number: str | None = None
     page: int = Field(ge=1)
     cross_references: list[str] = Field(default_factory=list)
     source: str
@@ -37,8 +42,11 @@ class LegalChunk(BaseModel):
 
 class RetrievedContext(BaseModel):
     text: str = Field(min_length=1)
+    doc_type: str | None = None
+    document_title: str | None = None
     chapter_number: str | None = None
     article_number: str | None = None
+    section_number: str | None = None
     score: float = 0.0
     metadata: LegalChunkMetadata
 

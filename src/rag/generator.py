@@ -40,30 +40,44 @@ def rerank_contexts(
     query: str,
     contexts: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Rerank semantic results using lexical and constitutional reference matches."""
+    """Rerank semantic results using lexical and statutory/constitutional reference matches."""
     request = QueryRequest(query=query)
     validated_contexts = [RetrievedContext.model_validate(context) for context in contexts]
     if len(contexts) < 2:
         return [context.model_dump(mode="json") for context in validated_contexts]
 
+    query_lower = request.query.lower()
     query_terms = _query_terms(request.query)
-    article_matches = set(re.findall(r"\barticles?\s+\d+[a-z]?\b", request.query.lower()))
-    chapter_matches = set(re.findall(r"\bchapters?\s+\d+[a-z]?\b", request.query.lower()))
+    article_matches = set(re.findall(r"\barticles?\s+\d+[a-z]?\b", query_lower))
+    chapter_matches = set(re.findall(r"\bchapters?\s+\d+[a-z]?\b", query_lower))
+    section_matches = set(re.findall(r"\bsections?\s+\d+[a-z]?\b", query_lower))
+    part_matches = set(re.findall(r"\bparts?\s+(?:[ivxlcdm]+|\d+)\b", query_lower))
+    asks_courts_act = "courts act" in query_lower or "act 459" in query_lower
 
     ranked_contexts = []
     for index, context in enumerate(validated_contexts):
         text = context.text.lower()
         text_terms = set(re.findall(r"[a-z0-9]+", text))
         overlap = len(query_terms & text_terms) / max(len(query_terms), 1)
+        meta = context.metadata
+        doc_title = (meta.document_title or "").lower()
         references = (
             f"article {context.article_number or ''} "
-            f"chapter {context.chapter_number or ''}"
+            f"chapter {context.chapter_number or ''} "
+            f"section {meta.section_number or ''} "
+            f"part {meta.part_number or ''}"
         ).lower()
         reference_bonus = 0.0
         if article_matches and any(match in references for match in article_matches):
             reference_bonus += 0.35
         if chapter_matches and any(match in references for match in chapter_matches):
             reference_bonus += 0.2
+        if section_matches and any(match in references for match in section_matches):
+            reference_bonus += 0.35
+        if part_matches and any(match in references for match in part_matches):
+            reference_bonus += 0.2
+        if asks_courts_act and ("459" in doc_title or "courts act" in doc_title):
+            reference_bonus += 0.15
 
         semantic_score = context.score
         rerank_score = semantic_score + (0.35 * overlap) + reference_bonus
@@ -105,20 +119,22 @@ def build_rag_prompt(
         if history_lines:
             history_str = "\nConversation History:\n" + "\n".join(history_lines) + "\n"
 
-    return f"""You are "Ghana Law Companion", an expert legal assistant specializing in the 1992 Constitution of the Republic of Ghana.
+    return f"""You are "Ghana Law Companion", an expert legal assistant specializing in Ghanaian law, including the 1992 Constitution of the Republic of Ghana and Ghanaian statutes such as the Courts Act, 1993 (Act 459).
 
 Instructions:
-1. Answer the user's question completely, accurately, and thoroughly using the provided constitutional context as the legal authority. Use the summary and recent conversation only to resolve references and user intent.
+1. Answer the user's question completely, accurately, and thoroughly using the provided legal context as the legal authority. Use the summary and recent conversation only to resolve references and user intent.
 2. Structure the answer for high readability and clarity:
-   - If the query is a yes/no question, begin directly with "Yes." or "No." followed by the core constitutional finding.
-   - When listing grounds, exceptions, conditions, public offices, rights, or procedures, format them as clean markdown bullet points (- Item) rather than a continuous run-on sentence with semicolons.
+   - If the query is a yes/no question, begin directly with "Yes." or "No." followed by the core legal finding.
+   - When listing grounds, exceptions, conditions, courts, jurisdictions, public offices, rights, or procedures, format them as clean markdown bullet points (- Item) rather than a continuous run-on sentence with semicolons.
    - Use clear paragraph breaks between distinct legal rules, general provisions, and subsequent restrictions/exceptions.
 3. If the user asks a contextual follow-up question (e.g. referencing "that exception", "those offices", "they", or prior provisions), use the summary and recent conversation to resolve the reference accurately.
 4. List ALL valid grounds, conditions, or exceptions explicitly stated in the context without truncating or leaving out items.
-5. Cite specific Articles and Chapters directly in your response (e.g. Article 8(1), Article 8(2), Chapter 3).
+5. Cite specific provisions directly in your response:
+   - For the 1992 Constitution, cite Articles and Chapters (e.g. Article 8(1), Article 129(1), Chapter 5).
+   - For statutory enactments such as the Courts Act, 1993 (Act 459), cite Sections, Subsections, Parts, or Schedules with the Act name (e.g. Section 15(1) of the Courts Act, 1993 (Act 459), Part I of Act 459).
 {history_str}
 {summary_str}
-Context from the 1992 Constitution of Ghana:
+Retrieved Legal Context (1992 Constitution & Statutes):
 {context_str}
 
 User Question:
@@ -221,6 +237,35 @@ def trim_contexts_to_budget(
     return trimmed
 
 
+def _register_citation_text(
+    citation_text: str,
+    *,
+    supported_articles: set[str],
+    supported_chapters: set[str],
+    supported_sections: set[str],
+    supported_parts: set[str],
+    supported_schedules: set[str],
+    supported_acts: set[str],
+) -> None:
+    lower = citation_text.lower()
+    for match in re.findall(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", lower):
+        supported_articles.add(match)
+    for match in re.findall(r"\bchapter\s+(\d+[a-z]?)\b", lower):
+        supported_chapters.add(match)
+    for match in re.findall(r"\b(?:section|sec\.?|s\.)\s+(\d+[a-z]?)\b", lower):
+        supported_sections.add(match)
+    for match in re.findall(r"\bpart\s+([ivxlcdm]+|\d+)\b", lower):
+        supported_parts.add(match)
+    for match in re.findall(
+        r"\b((?:first|second|third|fourth|fifth|sixth)\s+schedule)\b", lower
+    ):
+        supported_schedules.add(match)
+    for match in re.findall(r"\bact\s+(\d+)\b", lower):
+        supported_acts.add(f"act {match}")
+    if "courts act" in lower:
+        supported_acts.add("courts act")
+
+
 def validate_answer_citations(
     answer: LegalAnswer,
     contexts: list[dict[str, Any]],
@@ -233,16 +278,39 @@ def validate_answer_citations(
     if not answer.citations:
         raise ValueError("The generated answer did not include any citations.")
 
-    supported_articles = {
-        str(context.article_number).lower()
-        for context in validated_contexts
-        if context.article_number
-    }
-    supported_chapters = {
-        str(context.chapter_number).lower()
-        for context in validated_contexts
-        if context.chapter_number
-    }
+    supported_articles: set[str] = set()
+    supported_chapters: set[str] = set()
+    supported_sections: set[str] = set()
+    supported_parts: set[str] = set()
+    supported_schedules: set[str] = set()
+    supported_acts: set[str] = set()
+
+    for context in validated_contexts:
+        meta = context.metadata
+        doc_type = (context.doc_type or meta.doc_type or "constitution").lower()
+        doc_title = (context.document_title or meta.document_title or "").lower()
+
+        if doc_type == "statute":
+            section_num = context.section_number or meta.section_number
+            if section_num:
+                supported_sections.add(str(section_num).lower())
+            elif context.article_number and "schedule" in context.article_number.lower():
+                supported_schedules.add(context.article_number.lower())
+            elif context.article_number:
+                supported_sections.add(str(context.article_number).lower())
+            if meta.part_number:
+                supported_parts.add(str(meta.part_number).lower())
+            if doc_title:
+                supported_acts.add(doc_title)
+                for act_num in re.findall(r"\bact\s+(\d+)\b", doc_title):
+                    supported_acts.add(f"act {act_num}")
+                if "courts act" in doc_title:
+                    supported_acts.add("courts act")
+        else:
+            if context.article_number:
+                supported_articles.add(str(context.article_number).lower())
+            if context.chapter_number:
+                supported_chapters.add(str(context.chapter_number).lower())
 
     # If conversation history exists, also allow citations previously established in history
     if history:
@@ -250,12 +318,15 @@ def validate_answer_citations(
             if msg.get("role") != "assistant":
                 continue
             for cit in msg.get("citations", []):
-                cit_art = re.search(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", cit.lower())
-                if cit_art:
-                    supported_articles.add(cit_art.group(1))
-                cit_ch = re.search(r"\bchapter\s+(\d+[a-z]?)\b", cit.lower())
-                if cit_ch:
-                    supported_chapters.add(cit_ch.group(1))
+                _register_citation_text(
+                    cit,
+                    supported_articles=supported_articles,
+                    supported_chapters=supported_chapters,
+                    supported_sections=supported_sections,
+                    supported_parts=supported_parts,
+                    supported_schedules=supported_schedules,
+                    supported_acts=supported_acts,
+                )
 
     unsupported = []
     for citation in answer.citations:
@@ -269,6 +340,30 @@ def validate_answer_citations(
                 unsupported.append(citation)
             continue
 
+        section_match = re.search(
+            r"\b(?:section|sec\.?|s\.)\s+(\d+[a-z]?)\b",
+            citation_lower,
+        )
+        if section_match:
+            if section_match.group(1) not in supported_sections:
+                unsupported.append(citation)
+            continue
+
+        schedule_match = re.search(
+            r"\b((?:first|second|third|fourth|fifth|sixth)\s+schedule)\b",
+            citation_lower,
+        )
+        if schedule_match:
+            if schedule_match.group(1) not in supported_schedules:
+                unsupported.append(citation)
+            continue
+
+        part_match = re.search(r"\bpart\s+([ivxlcdm]+|\d+)\b", citation_lower)
+        if part_match:
+            if part_match.group(1) not in supported_parts:
+                unsupported.append(citation)
+            continue
+
         chapter_supported = any(
             re.search(
                 rf"\bchapter\s+{re.escape(chapter)}\b",
@@ -276,7 +371,11 @@ def validate_answer_citations(
             )
             for chapter in supported_chapters
         )
-        if not chapter_supported:
+        if chapter_supported:
+            continue
+
+        act_supported = any(act_ref in citation_lower for act_ref in supported_acts)
+        if not act_supported:
             unsupported.append(citation)
 
     if unsupported:
@@ -323,7 +422,7 @@ def generate_legal_answer_structured(
     ]
     if not validated_contexts:
         return LegalAnswer(
-            answer="No relevant constitutional provisions were found for your query."
+            answer="No relevant legal provisions were found for your query."
         )
     if not GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY is not set. Add it to your .env file.")
@@ -336,7 +435,7 @@ def generate_legal_answer_structured(
     messages = [
         {
             "role": "system",
-            "content": "Answer only from the supplied Ghana Constitution context.",
+            "content": "Answer only from the supplied Ghanaian legal context.",
         },
         {
             "role": "user",

@@ -15,12 +15,20 @@ PROCESSED_DATA_DIR = os.path.join(BASE_DIR, "data", "processed")
 PROCESSED_CHUNKS_PATH = os.path.join(
     PROCESSED_DATA_DIR, "constitution_chunks.json"
 )
+COURTS_ACT_CHUNKS_PATH = os.path.join(
+    PROCESSED_DATA_DIR, "courts_act_459_chunks.json"
+)
+COMBINED_CHUNKS_PATH = os.path.join(PROCESSED_DATA_DIR, "legal_chunks.json")
 VECTOR_DB_PATH = os.path.join(BASE_DIR, "data", "qdrant_db")
 
 # Default input files
 DEFAULT_PDF_PATH = os.path.join(RAW_DATA_DIR, "Ghana_1996-en.pdf")
 DEFAULT_MD_PATH = os.path.join(
     MARKDOWN_DATA_DIR, "Ghana_Constitution_1992.md"
+)
+COURTS_ACT_PDF_PATH = os.path.join(RAW_DATA_DIR, "Courts_Act_1993_Act_459.pdf")
+COURTS_ACT_MD_PATH = os.path.join(
+    MARKDOWN_DATA_DIR, "Courts_Act_1993_Act_459.md"
 )
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")

@@ -97,11 +97,6 @@ def readiness() -> dict[str, str]:
     """Report whether the API and its required dependencies are usable."""
     loaded_settings: Settings = get_settings()
     if loaded_settings.vector_store_backend == "postgres":
-        if not loaded_settings.source_sha256:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="SOURCE_SHA256 is required for PostgreSQL retrieval.",
-            )
         try:
             import psycopg
 
@@ -152,11 +147,6 @@ def _get_rag_service() -> RAGService:
             return app.state.rag_service
         warm_up_embedding_model()
         if settings.vector_store_backend == "postgres":
-            if not settings.source_sha256:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="SOURCE_SHA256 is required for PostgreSQL retrieval.",
-                )
             store = PostgresVectorStore(
                 settings.database_url,
                 settings.source_sha256,

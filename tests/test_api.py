@@ -139,6 +139,17 @@ class FastAPITests(unittest.TestCase):
         self.assertEqual(payload["sources"][0]["article_number"], "14")
         self.assertEqual(payload["request_id"], "test-request")
 
+    def test_query_rejects_unknown_document_type(self) -> None:
+        response = self.client.post(
+            "/api/v1/query",
+            json={
+                "query": "Where is the Supreme Court jurisdiction defined?",
+                "document_type": "unknown",
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
+
     def test_multi_turn_conversation_flow(self) -> None:
         from unittest.mock import MagicMock
         from src.api.memory import ConversationMemory

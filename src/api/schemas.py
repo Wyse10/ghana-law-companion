@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.memory import ChatMessage
@@ -18,6 +20,10 @@ class QueryAPIRequest(BaseModel):
         max_length=20,
         examples=[None],
         description="Optional chapter number, for example '5'.",
+    )
+    document_type: Literal["constitution", "statute"] | None = Field(
+        default=None,
+        description="Optional indexed document type; omit to search all documents.",
     )
     session_id: str | None = Field(
         default=None,
@@ -44,9 +50,11 @@ class QueryAPIRequest(BaseModel):
 
 
 class QuerySource(BaseModel):
-    """A constitutional source returned with an answer."""
+    """A legal source returned with an answer."""
 
     text: str
+    document_title: str | None = None
+    doc_type: str | None = None
     chapter_number: str | None = None
     article_number: str | None = None
     score: float

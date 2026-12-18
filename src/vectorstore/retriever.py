@@ -33,8 +33,11 @@ def _build_chunk(result: VectorSearchResult) -> RetrievedContext | None:
     return RetrievedContext.model_validate(
         {
             "text": text_content,
+            "doc_type": payload.get("doc_type"),
+            "document_title": payload.get("document_title"),
             "chapter_number": payload.get("chapter_number"),
             "article_number": payload.get("article_number"),
+            "section_number": payload.get("section_number"),
             "score": result.score,
             "metadata": payload,
         }
@@ -56,20 +59,20 @@ def retrieve_relevant_context(
     vector_store: VectorStore,
     top_k: int = 5,
     chapter_filter: str | None = None,
+    document_type_filter: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Embed the user query locally via FastEmbed and retrieve matching legal
-
-    chunks from Qdrant.
-    """
+    """Embed a query and retrieve matching chunks from the configured vector store."""
     request = QueryRequest(query=query)
     model = _get_embedding_model()
     query_vector = next(model.embed([request.query])).tolist()
     candidate_limit = max(top_k * 5, 50)
     semantic_results = vector_store.query(vector=query_vector, limit=candidate_limit)
     query_terms = _terms(query)
-    candidates: dict[tuple[str, str, str, str], tuple[RetrievedContext, float]] = {}
-    semantic_scores: dict[tuple[str, str], float] = {}
-    top_semantic_key: tuple[str, str, str, str] | None = None
+    candidates: dict[
+        tuple[str, str, str, str, str], tuple[RetrievedContext, float]
+    ] = {}
+    semantic_scores: dict[tuple[str, str, str], float] = {}
+    top_semantic_key: tuple[str, str, str, str, str] | None = None
     top_semantic_score = 0.0
 
     for result_index, result in enumerate(semantic_results):
@@ -80,7 +83,13 @@ def retrieve_relevant_context(
         payload = chunk_data["metadata"]
         if chapter_filter is not None and payload.get("chapter_number") != chapter_filter:
             continue
+        if (
+            document_type_filter is not None
+            and payload.get("doc_type", "constitution") != document_type_filter
+        ):
+            continue
         article_key = (
+            str(payload.get("source", "")),
             str(payload.get("chapter_number", "")),
             str(payload.get("article_number", "")),
         )
@@ -101,8 +110,17 @@ def retrieve_relevant_context(
         payload = payload_model.model_dump(mode="json")
         if chapter_filter is not None and payload.get("chapter_number") != chapter_filter:
             continue
+        if (
+            document_type_filter is not None
+            and payload.get("doc_type", "constitution") != document_type_filter
+        ):
+            continue
         text = str(payload.get("text", ""))
-        searchable_text = f"{payload.get('article_title', '')} {text}"
+        searchable_text = (
+            f"{payload.get('document_title', '')} "
+            f"{payload.get('article_title', '')} "
+            f"{text}"
+        )
         matching_terms = len(query_terms & _terms(searchable_text))
         if not matching_terms:
             continue
@@ -112,6 +130,7 @@ def retrieve_relevant_context(
         if chunk is None:
             continue
         article_key = (
+            str(payload.get("source", "")),
             str(payload.get("chapter_number", "")),
             str(payload.get("article_number", "")),
         )
@@ -123,17 +142,41 @@ def retrieve_relevant_context(
         semantic_score = semantic_scores.get(article_key, 0.0)
         candidates[key] = (chunk, semantic_score)
 
+    key_phrases = (
+        "supreme court",
+        "court of appeal",
+        "high court",
+        "regional tribunal",
+        "circuit court",
+        "district court",
+        "juvenile court",
+        "courts act",
+        "act 459",
+    )
+    query_lower = query.lower()
     ranked: list[tuple[float, int, RetrievedContext]] = []
     for index, (chunk, semantic_score) in enumerate(candidates.values()):
         chunk_data = chunk.model_dump(mode="json")
+        meta = chunk_data["metadata"]
         searchable_text = (
-            f"{chunk_data['metadata'].get('article_title', '')} {chunk.text}"
+            f"{meta.get('document_title', '')} "
+            f"{meta.get('article_title', '')} "
+            f"{chunk.text}"
         ).lower()
-        title_terms = _terms(str(chunk_data["metadata"].get("article_title", "")))
+        title_terms = _terms(
+            f"{meta.get('document_title', '')} {meta.get('article_title', '')}"
+        )
         matching_terms = len(query_terms & _terms(searchable_text))
         coverage = matching_terms / max(len(query_terms), 1)
         title_coverage = len(query_terms & title_terms) / max(len(query_terms), 1)
-        phrase_bonus = 0.15 if "supreme court" in query.lower() and "supreme court" in searchable_text else 0.0
+        phrase_bonus = (
+            0.15
+            if any(
+                phrase in query_lower and phrase in searchable_text
+                for phrase in key_phrases
+            )
+            else 0.0
+        )
         hybrid_score = (
             semantic_score
             + (0.3 * coverage)
@@ -155,6 +198,7 @@ def retrieve_relevant_context(
         item
         for item in ranked
         if (
+            str(item[2].metadata.source),
             str(item[2].metadata.chapter_number),
             str(item[2].metadata.article_number),
             str(item[2].metadata.clause_number or ""),

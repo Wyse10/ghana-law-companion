@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import {
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
@@ -34,9 +35,8 @@ export class QueryDto implements QueryRequest {
   query!: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(20)
-  chapter?: string | null;
+  @IsIn(["constitution", "statute"])
+  document_type?: "constitution" | "statute" | null;
 
   @IsOptional()
   @IsString()

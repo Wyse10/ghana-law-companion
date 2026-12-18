@@ -7,7 +7,7 @@ import {
 
 export interface QueryRequest {
   query: string;
-  chapter?: string | null;
+  document_type?: "constitution" | "statute" | null;
   session_id?: string | null;
   summary?: string | null;
   messages?: {
@@ -42,12 +42,12 @@ export class QueryService {
         },
         body: JSON.stringify({
           query: request.query.trim(),
-          chapter: request.chapter || null,
+          document_type: request.document_type || null,
           session_id: request.session_id || null,
           messages: request.messages || null,
           summary: request.summary || null,
         }),
-        signal: AbortSignal.timeout(65_000),
+        signal: AbortSignal.timeout(300_000),
       });
       const payload: unknown = await response.json();
 

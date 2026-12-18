@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ghana Law Companion | Constitutional Legal Intelligence</title>
-  <meta name="description" content="AI-assisted, source-grounded research aid for the 1992 Constitution of the Republic of Ghana with verified citations." />
+  <title>Ghana Law Companion | Legal Research</title>
+  <meta name="description" content="Source-grounded legal research across Ghana's 1992 Constitution and Courts Act, 1993 (Act 459), with verified citations." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -28,7 +28,7 @@
           <div class="brand-icon">⚖️</div>
           <div>
             <h1 class="brand-title">Ghana Law Companion</h1>
-            <p class="brand-subtitle">1992 Constitution of Ghana</p>
+            <p class="brand-subtitle">Constitution &amp; Courts Act 459</p>
           </div>
         </div>
         <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Close Information">✕</button>
@@ -74,7 +74,7 @@
           <span>☰</span> Info
         </button>
         <div class="topbar-center">
-          <span class="topbar-tag">Verified Constitutional RAG</span>
+          <span class="topbar-tag">Verified Legal Research</span>
           <span class="topbar-subtag">Republic of Ghana</span>
         </div>
         <div class="topbar-right">
@@ -97,8 +97,8 @@
       <section class="search-section">
         <div class="search-container">
           <div class="search-header">
-            <h2 class="search-title">Ask the Constitution</h2>
-            <p class="search-desc">Pose questions about fundamental rights, executive powers, citizenship, judiciary jurisdiction, or any constitutional provision.</p>
+            <h2 class="search-title">Ask Ghanaian Law</h2>
+            <p class="search-desc">Search the 1992 Constitution, the Courts Act, 1993 (Act 459), or both.</p>
           </div>
 
           <form id="queryForm" class="query-form">
@@ -120,11 +120,12 @@
               
               <div class="input-actions-bar">
                 <div class="filter-controls">
-                  <!-- Chapter Filter Dropdown -->
                   <div class="select-group">
-                    <label for="chapterSelect">Chapter Filter:</label>
-                    <select id="chapterSelect" class="styled-select">
-                      <option value="">All Chapters (1–26)</option>
+                    <label for="documentTypeSelect">Source:</label>
+                    <select id="documentTypeSelect" class="styled-select">
+                      <option value="">All documents</option>
+                      <option value="constitution">1992 Constitution</option>
+                      <option value="statute">Courts Act, 1993 (Act 459)</option>
                     </select>
                   </div>
                 </div>
@@ -183,7 +184,7 @@
         <div class="spinner-box">
           <div class="legal-spinner"></div>
           <div class="loading-steps">
-            <p class="loading-main-text" id="loadingStageText">Searching constitutional clauses...</p>
+            <p class="loading-main-text" id="loadingStageText">Searching selected legal sources...</p>
             <div class="progress-bar-track">
               <div class="progress-bar-fill" id="loadingProgress"></div>
             </div>
@@ -201,7 +202,7 @@
           <div class="card-header">
             <div class="card-title-group">
               <span class="badge-status-green">✓ Citation Grounded</span>
-              <h3 class="card-title">Constitutional Analysis</h3>
+              <h3 class="card-title">Legal Analysis</h3>
             </div>
           </div>
 
@@ -214,7 +215,7 @@
           <div class="citations-panel">
             <div class="citations-header">
               <span class="citations-icon">📜</span>
-              <span class="citations-title">Verified Constitutional Citations:</span>
+              <span class="citations-title">Verified Legal Citations:</span>
             </div>
             <div class="citations-list" id="citationsList">
               <!-- Verified citation badges inserted here -->
@@ -249,7 +250,7 @@
           <div class="disclaimer-callout">
             <span class="disclaimer-icon">⚖️</span>
             <p class="disclaimer-text">
-              <strong>Official Disclaimer:</strong> This response is synthesized exclusively from the indexed 1992 Constitution of Ghana (revised 1996 edition) for legal research and education. It does not constitute legal advice and cannot replace consultation with a qualified Ghanaian lawyer.
+              <strong>Official Disclaimer:</strong> This response is synthesized from the indexed 1992 Constitution of Ghana (revised 1996 edition) and Courts Act, 1993 (Act 459) for legal research and education. It does not constitute legal advice and cannot replace consultation with a qualified Ghanaian lawyer.
             </p>
           </div>
         </article>
@@ -300,13 +301,13 @@
         <button class="icon-btn" id="closeHelpBtn">✕</button>
       </div>
       <div class="modal-body">
-        <p><strong>Ghana Law Companion</strong> is an advanced, source-grounded legal assistant specialized in the <strong>1992 Constitution of the Republic of Ghana</strong>.</p>
+        <p><strong>Ghana Law Companion</strong> is a source-grounded legal assistant for the <strong>1992 Constitution of the Republic of Ghana</strong> and the <strong>Courts Act, 1993 (Act 459)</strong>.</p>
         
         <h4>Key Technical Guardrails</h4>
         <ul>
-          <li><strong>Zero Hallucination Citations:</strong> Every citation returned by the model is programmatically verified against retrieved constitutional articles. Unsupported citations are rejected at the service boundary.</li>
+          <li><strong>Verified Citations:</strong> Citations are checked against the retrieved constitutional articles or statute sections. Unsupported citations are rejected at the service boundary.</li>
           <li><strong>Clause-Level Precision:</strong> Ingestion splits articles by numbered clauses while preserving lettered sub-paragraphs and context headers.</li>
-          <li><strong>Hybrid Retrieval:</strong> Combines local 768-dimensional FastEmbed vector search (BAAI/bge-base-en-v1.5) with lexical term coverage and constitutional reference bonuses.</li>
+          <li><strong>Hybrid Retrieval:</strong> Combines local 768-dimensional FastEmbed vector search (BAAI/bge-base-en-v1.5) with lexical term coverage and legal reference bonuses.</li>
           <li><strong>Architectural Separation:</strong> Edge proxy (Caddy) $\rightarrow$ Backend-For-Frontend (NestJS) $\rightarrow$ Core Engine (FastAPI) $\rightarrow$ Local / PostgreSQL pgvector store.</li>
         </ul>
 

@@ -1,4 +1,4 @@
-# Ghana Law Companion - Local Application Launcher
+﻿# Ghana Law Companion - Local Application Launcher
 # Starts the FastAPI core engine and NestJS BFF with the modern web client.
 
 $ErrorActionPreference = "Stop"
@@ -11,19 +11,21 @@ Write-Host "  🏛️ GHANA LAW COMPANION - WEB APPLICATION LAUNCHER" -Foregroun
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 # 1. Start FastAPI Backend on Port 8000
-Write-Host "`n[1/2] Starting FastAPI Core Engine on http://127.0.0.1:8000..." -ForegroundColor Green
-$env:VECTOR_STORE_BACKEND = "local"
+$backend = if ([string]::IsNullOrWhiteSpace($env:VECTOR_STORE_BACKEND)) { "postgres" } else { $env:VECTOR_STORE_BACKEND }
+$env:VECTOR_STORE_BACKEND = $backend
+Write-Host "`n[1/2] Starting FastAPI Core Engine on http://127.0.0.1:8000 (backend: $backend)..." -ForegroundColor Green
 $fastapiJob = Start-Job -ScriptBlock {
-    param($dir)
+    param($dir, $vectorBackend)
     Set-Location $dir
+    $env:VECTOR_STORE_BACKEND = $vectorBackend
     uv run python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
-} -ArgumentList $Root
+} -ArgumentList $Root, $backend
 
 # Wait for FastAPI
 $fastApiReady = $false
 for ($i = 0; $i -lt 30; $i++) {
     try {
-        $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/live" -UseBasicParsing -TimeoutSec 2
+        $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -UseBasicParsing -TimeoutSec 2
         if ($resp.StatusCode -eq 200) {
             $fastApiReady = $true
             break
@@ -37,7 +39,7 @@ if (-not $fastApiReady) {
     Receive-Job -Job $fastapiJob
     Stop-Job $fastapiJob
     Remove-Job $fastapiJob
-    throw "FastAPI failed to start on port 8000."
+    throw "FastAPI failed readiness check on port 8000 (ensure PostgreSQL is running via 'docker compose up -d postgres' when using backend '$backend')."
 }
 Write-Host "  -> FastAPI is live and ready!" -ForegroundColor Green
 

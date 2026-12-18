@@ -2,38 +2,8 @@
  * Ghana Law Companion - Modern Client Application Logic
  */
 
-// 26 Official Chapters of the 1992 Constitution of Ghana
-const CONSTITUTION_CHAPTERS = [
-  { num: "1", title: "The Constitution" },
-  { num: "2", title: "Territories of Ghana" },
-  { num: "3", title: "Citizenship" },
-  { num: "4", title: "The Laws of Ghana" },
-  { num: "5", title: "Fundamental Human Rights and Freedoms" },
-  { num: "6", title: "The Directive Principles of State Policy" },
-  { num: "7", title: "Representation of the People" },
-  { num: "8", title: "The Executive" },
-  { num: "9", title: "The Council of State" },
-  { num: "10", title: "The Legislature" },
-  { num: "11", title: "The Judiciary" },
-  { num: "12", title: "Freedom and Independence of the Media" },
-  { num: "13", title: "Finance" },
-  { num: "14", title: "The Public Services" },
-  { num: "15", title: "The Police Service" },
-  { num: "16", title: "The Prisons Service" },
-  { num: "17", title: "The Armed Forces of Ghana" },
-  { num: "18", title: "Commission on Human Rights and Administrative Justice" },
-  { num: "19", title: "National Commission for Civic Education" },
-  { num: "20", title: "Decentralization and Local Government" },
-  { num: "21", title: "Lands and Natural Resources" },
-  { num: "22", title: "Chieftaincy" },
-  { num: "23", title: "Commissions of Inquiry" },
-  { num: "24", title: "Code of Conduct for Public Officers" },
-  { num: "25", title: "Amendment of the Constitution" },
-  { num: "26", title: "Miscellaneous" }
-];
-
 // State
-let selectedChapterFilter = "";
+let selectedDocumentType = "";
 let currentResponseData = null;
 let currentSessionId = null;
 let sessionTurnCount = 0;
@@ -45,7 +15,7 @@ let googleSignInEnabled = false;
 // DOM Elements
 const queryForm = document.getElementById("queryForm");
 const queryInput = document.getElementById("queryInput");
-const chapterSelect = document.getElementById("chapterSelect");
+const documentTypeSelect = document.getElementById("documentTypeSelect");
 const submitBtn = document.getElementById("submitBtn");
 const clearBtn = document.getElementById("clearBtn");
 const suggestionsContainer = document.getElementById("suggestionsContainer");
@@ -109,7 +79,6 @@ const confirmHelpBtn = document.getElementById("confirmHelpBtn");
 
 // Initialize application
 document.addEventListener("DOMContentLoaded", () => {
-  populateChapterSelect();
   checkBackendHealth();
   initializeAuth();
   attachEventListeners();
@@ -170,7 +139,7 @@ function openAuthModal(mode = "login", message = "") {
 function setAuthMode(mode) {
   const modes = {
     login: ["Sign in", "Sign in to ask questions and access your conversations.", "Sign in"],
-    register: ["Create account", "Create an account to start researching the Constitution.", "Create account"],
+    register: ["Create account", "Create an account to start researching Ghanaian law.", "Create account"],
     reset: ["Reset password", "Enter your email and we’ll send a password reset link if an account exists.", "Send reset link"],
     "reset-confirm": ["Choose a new password", "Set a new password for your account.", "Update password"],
   };
@@ -265,25 +234,6 @@ async function submitAuthForm(event) {
   }
 }
 
-// Populate Chapter dropdown in search bar
-function populateChapterSelect() {
-  CONSTITUTION_CHAPTERS.forEach((ch) => {
-    const opt = document.createElement("option");
-    opt.value = ch.num;
-    opt.textContent = `Chapter ${ch.num}: ${ch.title}`;
-    chapterSelect.appendChild(opt);
-  });
-}
-
-// Select Chapter
-function selectChapter(chapterNum) {
-  selectedChapterFilter = chapterNum;
-  chapterSelect.value = chapterNum;
-
-  // Close mobile sidebar if open
-  sidebar.classList.remove("open");
-}
-
 // Check Backend Connectivity
 async function checkBackendHealth() {
   try {
@@ -369,9 +319,9 @@ function attachEventListeners() {
     }
   });
 
-  // Chapter dropdown change
-  chapterSelect.addEventListener("change", (e) => {
-    selectChapter(e.target.value);
+  // Document source dropdown change
+  documentTypeSelect.addEventListener("change", (e) => {
+    selectedDocumentType = e.target.value;
   });
 
   // Reset conversation button
@@ -437,12 +387,12 @@ async function handleSubmit(e) {
 
   const payload = {
     query: query,
-    chapter: selectedChapterFilter || null,
+    document_type: selectedDocumentType || null,
     session_id: currentSessionId || null
   };
 
   try {
-    updateLoadingStep("Retrieving constitutional context & semantic embeddings...");
+    updateLoadingStep("Retrieving legal context & semantic embeddings...");
 
     const response = await fetch("/api/query", {
       method: "POST",
@@ -478,7 +428,7 @@ async function handleSubmit(e) {
   } catch (error) {
     showError(
       "Query Execution Error",
-      error.message || "Failed to communicate with the constitutional intelligence service."
+      error.message || "Failed to communicate with the legal research service."
     );
   } finally {
     setLoading(false);
@@ -490,7 +440,7 @@ function setLoading(isLoading) {
   submitBtn.disabled = isLoading;
   if (isLoading) {
     loadingState.classList.remove("hidden");
-    loadingStageText.textContent = "Searching constitutional clauses...";
+    loadingStageText.textContent = "Searching selected legal sources...";
   } else {
     loadingState.classList.add("hidden");
   }
@@ -783,7 +733,7 @@ function formatLegalText(text) {
         <div class="direct-answer-callout ${badgeClass}">
           <div class="callout-header">
             <span class="verdict-pill"><span class="verdict-icon">${badgeIcon}</span> ${badgeText}</span>
-            <span class="callout-label">Direct Constitutional Finding</span>
+            <span class="callout-label">Direct Legal Finding</span>
           </div>
           <p class="callout-text">${highlightLegalTerms(escapeHtml(leadSentence))}.</p>
         </div>
